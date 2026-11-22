@@ -71,6 +71,14 @@ Server (`apps/OpenSignServer`):
     needs); everything else is 404 and master-key credentials are refused
     there. The shipped `Caddyfile` proxies `/api/*` to the public listener and
     `docker-compose.yml` publishes no server, database or client port.
+19. **Database and permissions.** The shipped compose file runs MongoDB with
+    authentication, no published port and an application user limited to its
+    own database. Class-level permissions of the classes the service uses
+    are declared in `micrxn/schema.js`, compared with the database at every
+    start and reset to the declared values if they differ (logged).
+20. **Completion is final.** The signed file, its hash, the audit trail and
+    the certificate of a completed document cannot change, not even with the
+    master key; downloads return the stored bytes.
 12. **Removed:** `apps/OpenSignServer/cloud/customRoute` (excluded from the
     AGPL by the root `LICENSE` and without a licence of its own), its mount,
     the `senddeleterequest` function and the LibreOffice layer of the server
@@ -172,12 +180,19 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_ALLOW_LEGACY_SIGN_LINKS`, `MICRXN_TRUST_CF_CONNECTING_IP`,
 `MICRXN_OTP_TTL_SECONDS`, `MICRXN_OTP_MAX_ATTEMPTS`, `MICRXN_OTP_LOCK_SECONDS`,
 `MICRXN_OTP_MAX_ISSUES_PER_WINDOW`, `MICRXN_FILE_TOKEN_TTL_SECONDS`,
-`MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_PUBLIC_PORT`, `MICRXN_SIGN_COMMIT` (set by
+`MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_PUBLIC_PORT`,
+`MICRXN_PUBLIC_RATE_LIMIT`, `MICRXN_PUBLIC_RATE_WINDOW_SECONDS`, `MICRXN_SIGN_COMMIT` (set by
 the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
 `REACT_APP_PRODUCT_NAME` (client).
 
 Build: `docker build --build-arg MICRXN_SIGN_COMMIT=$(git rev-parse HEAD) -f apps/OpenSignServer/Dockerhubfile .`
 (and the same with `apps/OpenSign/Dockerhubfile`).
+Compose: `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`.
+
+Unknown fields in the create body are rejected (`400 unknown_field`); the
+webhook target is taken from the environment only. Signing links expire
+with the document. On the public listener, link resolution and one-time-code
+request/verification share a per-address budget (`429` once spent).
 
 ## Known limits
 

@@ -44,15 +44,26 @@ const pfn = (label, name, params, headers = {}) => pub(label, 'POST', `/function
   const rows = [];
   for (const [label, method, path, headers, body, kind] of blocked) {
     const p = await pub(`PUBLIC ${method} ${path.split('?')[0]}`, method, path, headers, body);
+    const d = await call(`PUBLIC-DIRECT ${method} ${path.split('?')[0]}`, method, L.PUBD + path, headers, body, { quiet: true });
     const i = await call(`INTERNAL ${method} ${path.split('?')[0]}`, method, path, headers, body, { quiet: true });
     // internal control: the route exists there (it answers something other than "route not found")
     const routed = i.status !== 404 || (i.json && i.json.code !== undefined);
     const works = i.status >= 200 && i.status < 300;
-    rows.push({ label, public: p.status, internal: i.status, kind: kind || 'works', ok: p.status === 404 && routed && (kind ? true : works) });
+    rows.push({ label, public: p.status, direct: d.status, internal: i.status, kind: kind || 'works', ok: p.status === 404 && routed && (kind ? true : works) });
   }
   console.log(rows.map(r => `   ${r.ok ? 'ok ' : 'BAD'} ${r.label}: public=${r.public} internal=${r.internal}${r.kind !== 'works' ? ' (' + r.kind + ')' : ''}`).join('\n'));
-  check('EXPOSE-404', `all ${rows.length} non-allowlisted Parse routes answer 404 on the public listener`, rows.every(r => r.public === 404), rows.filter(r => r.public !== 404).map(r => `${r.label}=${r.public}`).join(','));
+  check('EXPOSE-404', `all ${rows.length} non-allowlisted Parse routes answer 404 on the public listener, both through the reverse proxy and when the listener is reached directly`, rows.every(r => r.public === 404 && r.direct === 404), rows.filter(r => r.public !== 404).map(r => `${r.label}=${r.public}`).join(','));
   check('EXPOSE-CTRL', 'the same routes answer on the internal listener (authenticated ones with 2xx)', rows.every(r => r.ok), rows.filter(r => !r.ok).map(r => `${r.label}=${r.internal}`).join(','));
+  // an attacker who knows only the (public) application id
+  const anon = [];
+  for (const name of ['getDocument', 'getUserDetails', 'gettenant', 'triggerevent', 'signPdf', 'declinedoc']) {
+    const r = await pfn(`PUBLIC ${name} with the app id only`, name, { email: 'admin@example.test', docId: 'AAAAAAAAAA', userId: 'AAAAAAAAAA', contactId: 'AAAAAAAAAA', event: 'viewed', body: { objectId: 'AAAAAAAAAA' } });
+    const text = JSON.stringify(r.json || {});
+    anon.push({ name, ok: (r.status >= 400 || /error|not found|User not found|{}|does not exist/i.test(text)) && !/sessionToken|objectId":"|Email|URL/.test(text), text: text.slice(0, 60) });
+  }
+  const anonMe = await pub('PUBLIC users/me with the app id only', 'GET', '/users/me');
+  const anonFile = await pub('PUBLIC files with the app id only', 'GET', '/files/opensign/0123456789abcdef0123456789abcdef_original.pdf');
+  check('APPID-ONLY', 'holding only the application id yields nothing on the public listener', anon.every(x => x.ok) && anonMe.status >= 400 && anonFile.status === 401, anon.filter(x => !x.ok).map(x => `${x.name}:${x.text}`).join(' ') || `me=${anonMe.status} file=${anonFile.status}`);
   // the service API and the proxy prefix
   const s1 = await call('PUBLIC service ping via proxy prefix', 'GET', `${L.BASE}/api/micrxn/v1/ping`, svcAuth, undefined, { quiet: true });
   const s2 = await call('PUBLIC service create via proxy prefix', 'POST', `${L.BASE}/api/micrxn/v1/documents`, { ...svcAuth, 'Idempotency-Key': 'exposure-probe-1' }, L.createBody({ tag: 'exposure' }), { quiet: true });
@@ -98,5 +109,16 @@ const pfn = (label, name, params, headers = {}) => pub(label, 'POST', `/function
   await sleep(300);
   const st = await L.status('E final', X.id);
   check('EXPOSE-POS', 'a signer can do everything through the public listener: link, code, session, document, file, view, sign, decline, version', Boolean(a.session) && me.status === 200 && doc.json?.result?.objectId === X.id && file.status === 200 && signed.json?.result?.status === 'success' && declined.json?.result === 'document declined' && ver.status === 200 && st.status === 'DECLINED' && st.signers[0].status === 'SIGNED', `me=${me.status} file=${file.status} sign=${signed.status} decline=${declined.status} status=${st.status}`);
+  // per-address budget on link resolution and code request/verification
+  const codes = [];
+  for (let i = 0; i < 45; i++) {
+    const r = await fetch(`${L.PUB}/functions/resolvesignlink`, { method: 'POST', headers: { 'X-Parse-Application-Id': 'opensign', 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'msl_' + String(i).padStart(43, 'B') }) });
+    codes.push(r.status);
+  }
+  const otpAfter = await pfn('PUBLIC SendOTPMailV1 once the budget is spent', 'SendOTPMailV1', { email: A, docId: X.id, token: L.tokenOf(X.links[A]) });
+  const authAfter = await pfn('PUBLIC AuthLoginAsMail once the budget is spent', 'AuthLoginAsMail', { email: A, otp: '000000', docId: X.id, token: L.tokenOf(X.links[A]) });
+  const internalStill = await fn('INTERNAL resolvesignlink is not rate limited', 'resolvesignlink', { token: L.tokenOf(X.links[A]) }, {}, { quiet: true });
+  const otherRoute = await pub('PUBLIC version is not rate limited', 'GET', '/micrxn-sign/version');
+  check('RATE-LIMIT', 'link resolution and code request/verification share a per-address budget on the public listener (429 once spent)', codes.includes(429) && codes.slice(0, 10).every(c => c !== 429) && otpAfter.status === 429 && authAfter.status === 429 && internalStill.status === 200 && otherRoute.status === 200, `first 429 at request ${codes.indexOf(429) + 1}; otp=${otpAfter.status} auth=${authAfter.status}`);
   finish('60-exposure');
 })().catch(e => { console.error(e); process.exit(2); });

@@ -12,15 +12,17 @@ environment (an env file passed to the containers); none are stored here.
 | `30-inside-server.mjs` | run with `docker exec` inside the server: storage-level checks |
 | `40-verify-pdfs.sh` | `pdfsig` / `pdftotext` checks of the downloaded files |
 | `60-exposure.js` | public listener: non-allowlisted routes are 404 (with internal positive controls), no master key, full signer journey |
+| `70-restart.sh` (+ `71`, `72`) | webhook delivery survives a server restart; permissions tampered in MongoDB are reset at start |
 | `50-webhooks.js` | signature, shape, uniqueness and redelivery of webhooks |
 | `run-all.sh` | runs everything above in order against a started stack |
 | `stack/down.sh` | stops the containers (kept, not removed) |
 
 Environment names used: `MASTER_KEY`, `PASS_PHRASE`, `PFX_BASE64`,
 `TEST_ADMIN_PASSWORD`, `MICRXN_SERVICE_TOKEN`, `MICRXN_BOOTSTRAP_SECRET`,
-`MICRXN_WEBHOOK_SECRET`, `MICRXN_SECRET_KEY`; stack settings `FK_ENV_FILE`,
+`MICRXN_WEBHOOK_SECRET`, `MICRXN_SECRET_KEY`, `MONGO_ROOT_PASSWORD`,
+`MONGO_APP_PASSWORD`; stack settings `FK_ENV_FILE`,
 `FK_EVIDENCE_DIR`, `FK_AUX_BIN`, `FK_PW_MODULES`, `FK_PREFIX`, `FK_PDF_IMAGE`,
-`FK_SOURCE_CODE_URL`.
+`FK_SOURCE_CODE_URL`, `FK_CPUS`.
 
-The helper container needs `mongod`, `mailpit` and `caddy` binaries in
+The helper container needs `mongod`, `mongosh`, `mailpit` and `caddy` binaries in
 `/aux/bin` and the `playwright` package on `NODE_PATH`.

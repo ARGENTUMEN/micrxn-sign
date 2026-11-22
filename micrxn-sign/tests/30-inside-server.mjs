@@ -29,6 +29,17 @@ const sealed = (docs.json.results || []).filter(d => d.OriginalSha256);
 check('SEAL-ALL', 'every document has a sealed original hash', sealed.length === (docs.json.results || []).length && sealed.length > 0, `${sealed.length}/${(docs.json.results || []).length}`);
 const acl = (docs.json.results || []).every(d => Object.values(d.ACL || {}).filter(p => p.write).length <= 1);
 check('ACL', 'at most one principal (the owner) has write access on each document', acl);
+const completed = (docs.json.results || []).find(d => d.IsCompleted && d.DocumentHash);
+if (completed) {
+  const put = body => fetch(`${base}/classes/contracts_Document/${completed.objectId}`, { method: 'PUT', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, json: await r.json().catch(() => ({})) }));
+  const a = await put({ DocumentHash: '0'.repeat(64) });
+  const b = await put({ OriginalSha256: '0'.repeat(64) });
+  const c = await put({ SignedUrl: 'http://attacker.example.test/files/x.pdf' });
+  const d = await put({ CertificateUrl: 'http://attacker.example.test/files/c.pdf' });
+  const e = await put({ IsCompleted: false });
+  const now = (await get(`/classes/contracts_Document/${completed.objectId}?keys=DocumentHash,OriginalSha256,IsCompleted,CertificateSha256`)).json;
+  check('FINAL-MASTER', 'even with the master key a completed document keeps its hashes, files and state', [a, b, c, d, e].every(r => r.status >= 400) && now.DocumentHash === completed.DocumentHash && now.OriginalSha256 === completed.OriginalSha256 && now.IsCompleted === true, [a, b, c, d, e].map(r => r.status).join('/'));
+} else check('FINAL-MASTER', 'a completed document exists to test against', false);
 const sessions = await get('/sessions?limit=1');
 check('MASTER-LOOPBACK', 'the master key works from loopback (positive control)', sessions.status === 200 && users.status === 200);
 console.log(JSON.stringify({ name: '30-inside-server', utc: new Date().toISOString(), total: out.length, failed: out.filter(o => !o.pass).length, results: out }));

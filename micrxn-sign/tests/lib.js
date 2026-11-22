@@ -10,6 +10,8 @@ const BASE = process.env.FK_BASE || 'http://localhost:3001';
 // the server's internal listener, where the backend and the operators work.
 const INTERNAL = process.env.FK_INTERNAL || 'http://localhost:8080';
 const PUB = `${BASE}/api/app`;
+// the PUBLIC listener itself, without the reverse proxy in front
+const PUBD = `${process.env.FK_PUBLIC_DIRECT || 'http://localhost:8081'}/app`;
 const API = `${INTERNAL}/app`;
 const SVC = `${INTERNAL}/micrxn/v1`;
 const MAILPIT = process.env.FK_MAILPIT || 'http://127.0.0.1:8025';
@@ -18,7 +20,7 @@ const EVIDENCE = process.env.FK_EVIDENCE || '/evidence';
 const TRANSCRIPT = `${EVIDENCE}/${process.env.FK_TRANSCRIPT || 'transcript.jsonl'}`;
 const STATE = `${EVIDENCE}/state.json`;
 
-const SECRET_ENV = ['MASTER_KEY', 'TEST_ADMIN_PASSWORD', 'PASS_PHRASE', 'MICRXN_SERVICE_TOKEN', 'MICRXN_BOOTSTRAP_SECRET', 'MICRXN_WEBHOOK_SECRET', 'MICRXN_SECRET_KEY'];
+const SECRET_ENV = ['MONGO_ROOT_PASSWORD', 'MONGO_APP_PASSWORD', 'MASTER_KEY', 'TEST_ADMIN_PASSWORD', 'PASS_PHRASE', 'MICRXN_SERVICE_TOKEN', 'MICRXN_BOOTSTRAP_SECRET', 'MICRXN_WEBHOOK_SECRET', 'MICRXN_SECRET_KEY'];
 function redact(value) {
   if (value === undefined || value === null) return value;
   let t = typeof value === 'string' ? value : JSON.stringify(value);
@@ -39,7 +41,7 @@ const save = o => fs.writeFileSync(STATE, JSON.stringify({ ...state(), ...o }, n
 async function call(label, method, url, headers = {}, body, opts = {}) {
   const full = url.startsWith('http') ? url : API + url;
   const h = { ...headers };
-  if (full.startsWith(API) || full.startsWith(PUB)) h['X-Parse-Application-Id'] = APP_ID;
+  if (full.startsWith(API) || full.startsWith(PUB) || full.startsWith(PUBD)) h['X-Parse-Application-Id'] = APP_ID;
   if (body !== undefined && !h['Content-Type']) h['Content-Type'] = 'application/json';
   const started = new Date();
   const res = await fetch(full, { method, headers: h, body: body === undefined ? undefined : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body) });
@@ -172,4 +174,4 @@ async function adminLogin() {
   return r.json?.result;
 }
 
-module.exports = { BASE, API, PUB, INTERNAL, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };
+module.exports = { BASE, API, PUB, PUBD, INTERNAL, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };

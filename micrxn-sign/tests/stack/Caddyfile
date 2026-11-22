@@ -28,10 +28,3 @@
         reverse_proxy {$FK_CLIENT_HOST}:3000
     }
 }
-# The same public listener without the proxy-level allowlist, to test that
-# the server refuses non-allowlisted routes by itself.
-:3002 {
-    handle_path /api/* {
-        reverse_proxy {$FK_SERVER_HOST}:8081
-    }
-}

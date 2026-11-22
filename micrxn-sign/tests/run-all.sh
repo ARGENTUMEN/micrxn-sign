@@ -15,6 +15,10 @@ step 50-webhooks docker exec "$P-pw" node /tests/50-webhooks.js || rc=1
 codes="$(docker exec "$P-pw" node -e 'console.log((require("/evidence/state.json").otpCodesSeen||[]).join(" "))')"
 hits=0; for c in $codes; do n="$(docker logs "$P-server" 2>&1 | grep -c -- "$c")"; hits=$((hits + n)); done
 if [ -n "$codes" ] && [ "$hits" -eq 0 ]; then echo "   PASS OTP-LOG no mailed code appears in the server log" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL OTP-LOG codes in server log: $hits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
+# signing-link tokens must not appear in any log
+linkhits="$( { docker logs "$P-server" 2>&1; docker logs "$P-client" 2>&1; docker exec "$P-pw" sh -c "cat /evidence/logs/caddy.log /evidence/logs/hook.log /evidence/logs/mongod.log"; } | grep -c "msl_[A-Za-z0-9_-]\{43\}")"
+if [ "$linkhits" -eq 0 ]; then echo "   PASS LINK-LOG no signing-link token appears in server, client, proxy, receiver or database logs" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL LINK-LOG tokens in logs: $linkhits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
+step 70-restart sh "$HERE/70-restart.sh" || rc=1
 if [ -n "${FK_PDF_IMAGE:-}" ]; then
   docker stop "$P-client" >/dev/null   # keep at most three containers running
   docker rm -f "$P-pdf" >/dev/null 2>&1

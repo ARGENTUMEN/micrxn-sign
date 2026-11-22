@@ -13,6 +13,15 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   const admin = await L.adminLogin();
   const AS = ST(admin.sessionToken);
 
+  // ---------- webhook target only from the environment ------------------
+  const before = (await call('admin counts documents', 'GET', '/classes/contracts_Document?count=1&limit=0', AS, undefined, { quiet: true })).json.count;
+  const hooked = [];
+  for (const field of ['webhookUrl', 'callbackUrl', 'webhook', 'notifyUrl']) {
+    hooked.push(await svc(`NEG service create carrying ${field}`, 'POST', '/documents', { ...L.createBody({ tag: 'hook field' }), [field]: 'http://attacker.example.test/hook' }, { 'Idempotency-Key': `fk-hookfield-${field}-${Date.now()}` }, { quiet: true }));
+  }
+  const after = (await call('admin counts documents again', 'GET', '/classes/contracts_Document?count=1&limit=0', AS, undefined, { quiet: true })).json.count;
+  check('WEBHOOK-ENV', 'a create request that names a webhook/callback target is rejected and creates nothing', hooked.every(r => r.status === 400 && r.json?.error?.code === 'unknown_field') && before === after, `${hooked.map(r => r.status).join('/')} docs ${before}->${after}`);
+
   // ---------- X: identity, order, substitution -------------------------
   const X = await createDoc('X negatives');
   const n1 = await fn('N1 getDocument unauthenticated', 'getDocument', { docId: X.id });
@@ -79,7 +88,14 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   fs.writeFileSync(`${L.EVIDENCE}/X-signed.pdf`, xs.buf);
   fs.writeFileSync(`${L.EVIDENCE}/X-certificate.pdf`, xc.buf);
   check('SUBST-1', 'X signed PDF downloaded for content comparison (see 40-verify-pdfs.sh)', xs.status === 200 && sha256(xs.buf) === s.signedPdfSha256, `sha256=${sha256(xs.buf)}`);
-  L.save({ X: X.id, XoriginalSha256: s.originalSha256 });
+  // completion is final
+  const regen = await fn('NEG generatecertificate by the owner on completed X', 'generatecertificate', { docId: X.id }, AS, { quiet: true });
+  const hashWrite = await call('NEG owner REST PUT DocumentHash/SignedUrl on completed X', 'PUT', `/classes/contracts_Document/${X.id}`, AS, { DocumentHash: '0'.repeat(64), SignedUrl: 'http://attacker.example.test/x.pdf' }, { quiet: true });
+  const xs2 = await svc('service download X signed.pdf again', 'GET', `/documents/${X.id}/signed.pdf`, undefined, {}, { quiet: true });
+  const xc2 = await svc('service download X certificate.pdf again', 'GET', `/documents/${X.id}/certificate.pdf`, undefined, {}, { quiet: true });
+  const s4 = await status('X after regeneration attempts', X.id);
+  check('FINAL-1', 'certificate regeneration and hash/file overwrite on a completed document change nothing', refused(hashWrite) && regen.json?.result?.CertificateUrl !== undefined ? s4.signedPdfSha256 === s.signedPdfSha256 && s4.certificateSha256 === s.certificateSha256 && s4.originalSha256 === s.originalSha256 && xs2.buf.equals(xs.buf) && xc2.buf.equals(xc.buf) : false, `regen=${JSON.stringify(regen.json).slice(0, 50)} put=${hashWrite.status}`);
+  L.save({ X: X.id, XoriginalSha256: s.originalSha256, Xsigned: sha256(xs.buf), Xcertificate: sha256(xc.buf), XdownloadedAt: new Date().toISOString() });
 
   // ---------- files and open functions ---------------------------------
   const doc = (await fn('getDocument X as A (file urls)', 'getDocument', { docId: X.id }, { sessiontoken: a.session }, { quiet: true })).json.result;
@@ -177,6 +193,15 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   const d5s = await sign('D5 sign after expiry (A session)', D5.id, a5.session, {});
   s = await status('D5 after sign-on-expired', D5.id);
   check('D5', 'an expired document cannot be signed; status EXPIRED', refused(d5s) && s.status === 'EXPIRED' && s.signers[0].status === 'PENDING', `${d5s.json?.error} / ${s.status}`);
+
+  const expiredLink = await fn('NEG resolvesignlink of the expired D5', 'resolvesignlink', { token: L.tokenOf(D5.links[A]) }, {}, { quiet: true });
+  check('LINK-EXP', 'a signing link stops resolving when the document expires', refused(expiredLink), `code=${expiredLink.json?.code}`);
+  const LK = await createDoc('LK link only');
+  const lk = await fn('resolvesignlink (link only)', 'resolvesignlink', { token: L.tokenOf(LK.links[A]) }, {}, { quiet: true });
+  const lk1 = await fn('NEG getDocument with link data only', 'getDocument', { docId: lk.json?.result?.docId, token: L.tokenOf(LK.links[A]) });
+  const lk2 = await sign('NEG signPdf with link data only', LK.id, null, { userId: lk.json?.result?.contactId, token: L.tokenOf(LK.links[A]) });
+  const lk3 = await fn('NEG AuthLoginAsMail with the link but a guessed code', 'AuthLoginAsMail', { email: A, otp: '123456', docId: LK.id, token: L.tokenOf(LK.links[A]) }, {}, { quiet: true });
+  check('LINK-ONLY', 'the link token alone identifies the signer but opens nothing without the one-time code', Boolean(lk.json?.result?.docId) && Object.keys(lk.json.result).sort().join() === 'contactId,docId,email' && refused(lk1) && refused(lk2) && !lk3.json?.result?.sessionToken);
 
   // ---------- one-time codes -------------------------------------------
   const O = await createDoc('O otp');

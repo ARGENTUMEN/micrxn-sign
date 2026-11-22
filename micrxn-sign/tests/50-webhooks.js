@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const L = require('./lib.js');
-const { check, finish } = L;
+const { check, finish, svc, sha256 } = L;
 (async () => {
   await L.sleep(Number(process.env.FK_WEBHOOK_SETTLE_MS || 20000)); // let retries land
   const rows = fs.readFileSync(`${L.EVIDENCE}/webhook.log`, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(r => r.body.eventId !== 'evt_forged');
@@ -22,5 +22,14 @@ const { check, finish } = L;
   check('WH-6', 'declined, revoked and expired state changes are notified too', ['document.declined', 'document.revoked', 'document.expired'].every(t => types.includes(t)), types.join(','));
   const bad = await fetch('http://127.0.0.1:9000/hook', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Micrxn-Sign-Signature': `t=${Date.now()},v1=${'0'.repeat(64)}` }, body: '{"eventId":"evt_forged"}' });
   check('WH-7', 'the listener rejects a forged signature (control of the verifier itself)', bad.status === 401);
+  // downloads repeated later return the very same stored bytes
+  const again = [];
+  for (const [doc, first] of [[st.X, [st.Xsigned, st.Xcertificate]]]) {
+    const a = await svc('service download signed.pdf (later)', 'GET', `/documents/${doc}/signed.pdf`, undefined, {}, { quiet: true });
+    const b = await svc('service download certificate.pdf (later)', 'GET', `/documents/${doc}/certificate.pdf`, undefined, {}, { quiet: true });
+    again.push(sha256(a.buf) === first[0] && sha256(b.buf) === first[1]);
+  }
+  const gap = Math.round((Date.now() - new Date(st.XdownloadedAt).getTime()) / 1000);
+  check('FINAL-2', 'downloading again later returns byte-identical signed PDF and certificate', again.every(Boolean), `seconds since first download: ${gap}`);
   finish('50-webhooks');
 })().catch(e => { console.error(e); process.exit(2); });
