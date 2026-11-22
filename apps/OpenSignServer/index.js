@@ -20,6 +20,7 @@ import runDbMigrations from './migrationdb/index.js';
 import { fileGuard } from './micrxn/files.js';
 import { config as micrxnConfig } from './micrxn/config.js';
 import { ensureSchemas } from './micrxn/schema.js';
+import { startEventWorker } from './micrxn/events.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -242,7 +243,10 @@ if (!process.env.TESTING) {
     // Fork change: the fork's own classes must be locked to the master key
     // before the server is of any use; a failure here stops the process.
     ensureSchemas()
-      .then(() => console.log('micrxn schemas ready'))
+      .then(() => {
+        console.log('micrxn schemas ready');
+        startEventWorker();
+      })
       .catch(err => {
         console.error('micrxn schema setup failed:', err?.message);
         process.exit(1);

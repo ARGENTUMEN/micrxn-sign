@@ -1,0 +1,132 @@
+// MICRXN Sign fork: outbound webhooks.
+// Each state change is recorded once (stable eventId) and delivered to the
+// configured URL with an HMAC signature; failed deliveries are retried with
+// backoff and carry the same eventId and the same body.
+import axios from 'axios';
+import { config } from './config.js';
+import { hmacHex, sha256Hex, withLock } from './util.js';
+
+const BACKOFF_SECONDS = [5, 15, 60, 300, 1800, 7200, 21600];
+const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
+export const SIGNATURE_HEADER = 'X-Micrxn-Sign-Signature';
+let timer = null;
+let running = false;
+
+export function eventIdFor(docId, type, subject = '') {
+  return `evt_${sha256Hex(`${docId}|${type}|${subject}`).slice(0, 32)}`;
+}
+
+/**
+ * Records a state change. Idempotent: the same (document, type, subject)
+ * always maps to the same eventId and is recorded only once.
+ */
+export async function emitEvent({ docId, type, subject = '', signerEmail }) {
+  const eventId = eventIdFor(docId, type, subject);
+  try {
+    await withLock(`event:${eventId}`, async () => {
+      const existing = new Parse.Query('micrxn_Event');
+      existing.equalTo('EventId', eventId);
+      if (await existing.first({ useMasterKey: true })) return;
+      const eventAt = new Date().toISOString();
+      const body = { eventId, providerDocumentId: docId, eventAt, type };
+      if (signerEmail) body.signerEmail = signerEmail;
+      const row = new Parse.Object('micrxn_Event');
+      row.set('EventId', eventId);
+      row.set('DocId', docId);
+      row.set('Type', type);
+      row.set('EventAt', eventAt);
+      row.set('RawBody', JSON.stringify(body));
+      row.set('Attempts', 0);
+      row.set('NextAttemptAt', new Date());
+      row.setACL(new Parse.ACL());
+      await row.save(null, { useMasterKey: true });
+    });
+  } catch (err) {
+    console.log('micrxn event could not be recorded:', type, err?.message);
+  }
+  setImmediate(() => dispatchDue().catch(() => {}));
+  return eventId;
+}
+
+async function deliver(row) {
+  const url = config.webhookUrl();
+  const secret = config.webhookSecret();
+  const rawBody = row.get('RawBody');
+  const t = Date.now();
+  const signature = hmacHex(secret, `${t}.${rawBody}`);
+  const attempts = (row.get('Attempts') || 0) + 1;
+  let status = 'error';
+  try {
+    const res = await axios.post(url, rawBody, {
+      headers: { 'Content-Type': 'application/json', [SIGNATURE_HEADER]: `t=${t},v1=${signature}` },
+      timeout: 10000,
+      maxRedirects: 0,
+      validateStatus: () => true,
+      transformRequest: [data => data],
+    });
+    status = String(res.status);
+    if (res.status >= 200 && res.status < 300) {
+      row.set('DeliveredAt', new Date());
+      row.set('Attempts', attempts);
+      row.set('LastStatus', status);
+      await row.save(null, { useMasterKey: true });
+      return;
+    }
+  } catch (err) {
+    status = `error:${err?.code || 'network'}`;
+  }
+  row.set('Attempts', attempts);
+  row.set('LastStatus', status);
+  const wait = BACKOFF_SECONDS[Math.min(attempts - 1, BACKOFF_SECONDS.length - 1)];
+  row.set('NextAttemptAt', new Date(Date.now() + wait * 1000));
+  await row.save(null, { useMasterKey: true });
+}
+
+export async function dispatchDue() {
+  if (running || !config.webhookUrl() || !config.webhookSecret()) return;
+  running = true;
+  try {
+    const query = new Parse.Query('micrxn_Event');
+    query.doesNotExist('DeliveredAt');
+    query.lessThanOrEqualTo('NextAttemptAt', new Date());
+    query.lessThan('Attempts', MAX_ATTEMPTS);
+    query.ascending('createdAt');
+    query.limit(25);
+    const rows = await query.find({ useMasterKey: true });
+    for (const row of rows) await deliver(row);
+  } finally {
+    running = false;
+  }
+}
+
+// Documents whose deadline passed get one document.expired event.
+async function sweepExpired() {
+  const query = new Parse.Query('contracts_Document');
+  query.lessThanOrEqualTo('ExpiryDate', new Date());
+  query.notEqualTo('IsCompleted', true);
+  query.notEqualTo('IsDeclined', true);
+  query.notEqualTo('MicrxnExpiredNotified', true);
+  query.exists('OriginalSha256');
+  query.exists('Signers');
+  query.select(['objectId']);
+  query.limit(50);
+  const docs = await query.find({ useMasterKey: true });
+  for (const doc of docs) {
+    await emitEvent({ docId: doc.id, type: 'document.expired' });
+    const update = new Parse.Object('contracts_Document');
+    update.id = doc.id;
+    update.set('MicrxnExpiredNotified', true);
+    await update.save(null, { useMasterKey: true });
+  }
+}
+
+export function startEventWorker() {
+  if (timer) return;
+  let tick = 0;
+  timer = setInterval(() => {
+    tick += 1;
+    dispatchDue().catch(err => console.log('micrxn webhook dispatch error:', err?.message));
+    if (tick % 6 === 0) sweepExpired().catch(err => console.log('micrxn expiry sweep error:', err?.message));
+  }, 5000);
+  timer.unref?.();
+}
