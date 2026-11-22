@@ -1,0 +1,305 @@
+// MICRXN Sign fork: service API for a backend (no end-user session).
+//
+// Mounted by the server at /micrxn/v1. Every request must carry
+//   Authorization: Bearer <MICRXN_SERVICE_TOKEN>
+// The token is compared in constant time. With no token configured the API
+// answers 503 and nothing else.
+import express from 'express';
+import { config } from './config.js';
+import { ComposeError, assertComposable, assertWidgetsFit, inspectPdf } from './compose.js';
+import { ensureContact } from './contacts.js';
+import { emitEvent } from './events.js';
+import { readStoredFile, storeFile } from './files.js';
+import { createSignLink, signLinksForDocument, signingUrl } from './links.js';
+import { buildSnapshot, loadDocument } from './status.js';
+import { isExpired } from './actors.js';
+import { normalizeEmail, pointer, safeEqual, sha256Hex, stableStringify, withLock } from './util.js';
+import { sendSigningInvitation } from './invite.js';
+
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BLOCK_COLORS = ['#93a3db', '#e6c3db', '#c0e3d0', '#f5d7a3', '#b4d2f0', '#e3c0c0'];
+
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const fail = (status, code, message) => {
+  throw new ApiError(status, code, message);
+};
+
+function authenticate(req, res, next) {
+  const expected = config.serviceToken();
+  if (!expected || expected.length < 32) {
+    return res.status(503).json({ error: { code: 'service_api_disabled', message: 'Service API is not configured.' } });
+  }
+  const header = req.headers.authorization || '';
+  const presented = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!presented || !safeEqual(presented, expected)) {
+    return res.status(401).json({ error: { code: 'unauthorized', message: 'Missing or invalid bearer token.' } });
+  }
+  return next();
+}
+
+const handler = fn => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    }
+    if (err instanceof ComposeError) {
+      return res.status(422).json({ error: { code: 'unprocessable_document', message: err.message } });
+    }
+    console.log('micrxn service api error:', err?.message);
+    return res.status(500).json({ error: { code: 'internal_error', message: 'Internal error.' } });
+  }
+};
+
+async function resolveOwner() {
+  const query = new Parse.Query('contracts_Users');
+  const email = config.serviceOwnerEmail();
+  if (email) query.equalTo('Email', email);
+  else query.equalTo('UserRole', 'contracts_Admin');
+  query.ascending('createdAt');
+  const account = await query.first({ useMasterKey: true });
+  if (!account?.get('UserId')) fail(503, 'owner_not_configured', 'No owner account exists for service documents.');
+  return account;
+}
+
+function parseCreateBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'invalid_body', 'A JSON object is required.');
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (!title || title.length > 250) fail(400, 'invalid_title', 'title must be 1 to 250 characters.');
+  const note = body.note === undefined ? '' : body.note;
+  if (typeof note !== 'string' || note.length > 200) fail(400, 'invalid_note', 'note must be at most 200 characters.');
+  if (typeof body.pdfBase64 !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(body.pdfBase64)) {
+    fail(400, 'invalid_pdf', 'pdfBase64 must be standard base64.');
+  }
+  const pdf = Buffer.from(body.pdfBase64, 'base64');
+  if (pdf.length < 8 || pdf.length > MAX_PDF_BYTES || pdf.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    fail(400, 'invalid_pdf', 'pdfBase64 must decode to a PDF of at most 25 MB.');
+  }
+  if (!Array.isArray(body.signers) || body.signers.length < 1 || body.signers.length > 20) {
+    fail(400, 'invalid_signers', 'signers must contain 1 to 20 entries.');
+  }
+  const seen = new Set();
+  const signers = body.signers.map((s, index) => {
+    const email = normalizeEmail(s?.email);
+    const name = typeof s?.name === 'string' ? s.name.trim() : '';
+    if (!EMAIL.test(email) || email.length > 254) fail(400, 'invalid_signers', `signers[${index}].email is invalid.`);
+    if (!name || name.length > 120) fail(400, 'invalid_signers', `signers[${index}].name is required.`);
+    if (seen.has(email)) fail(400, 'invalid_signers', 'Each signer e-mail may appear once.');
+    seen.add(email);
+    const order = s.order === undefined ? index + 1 : s.order;
+    if (!Number.isInteger(order) || order < 1) fail(400, 'invalid_signers', `signers[${index}].order must be a positive integer.`);
+    if (!Array.isArray(s.fields) || s.fields.length < 1 || s.fields.length > 50) {
+      fail(400, 'invalid_signers', `signers[${index}].fields must contain 1 to 50 signature fields.`);
+    }
+    const fields = s.fields.map(f => {
+      const field = { page: f?.page, x: f?.x, y: f?.y, width: f?.width ?? 150, height: f?.height ?? 60 };
+      if (!Number.isInteger(field.page) || field.page < 1 || ![field.x, field.y, field.width, field.height].every(n => typeof n === 'number' && Number.isFinite(n))) {
+        fail(400, 'invalid_signers', `signers[${index}].fields has an invalid entry.`);
+      }
+      return field;
+    });
+    return { email, name, order, fields };
+  });
+  if (new Set(signers.map(s => s.order)).size !== signers.length) fail(400, 'invalid_signers', 'Signer order values must be distinct.');
+  signers.sort((a, b) => a.order - b.order);
+  let expiresAt;
+  if (body.expiresAt !== undefined) {
+    expiresAt = new Date(body.expiresAt);
+    if (typeof body.expiresAt !== 'string' || Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
+      fail(400, 'invalid_expiry', 'expiresAt must be a future ISO-8601 timestamp.');
+    }
+  } else {
+    const days = body.expiresInDays === undefined ? 15 : body.expiresInDays;
+    if (!Number.isInteger(days) || days < 1 || days > 365) fail(400, 'invalid_expiry', 'expiresInDays must be 1 to 365.');
+    expiresAt = new Date(Date.now() + days * 86400000);
+  }
+  const sendEmail = body.sendEmail === undefined ? false : body.sendEmail;
+  if (typeof sendEmail !== 'boolean') fail(400, 'invalid_body', 'sendEmail must be a boolean.');
+  return { title, note, pdf, signers, expiresAt, sendEmail };
+}
+
+function buildPlaceholders(signers, contacts) {
+  return signers.map((s, i) => {
+    const byPage = new Map();
+    s.fields.forEach((f, j) => {
+      if (!byPage.has(f.page)) byPage.set(f.page, []);
+      byPage.get(f.page).push({
+        xPosition: f.x,
+        yPosition: f.y,
+        isStamp: false,
+        key: 100000 + i * 100 + j,
+        scale: 1,
+        zIndex: 1,
+        type: 'signature',
+        options: { name: `signature-${j + 1}`, status: 'required' },
+        Width: f.width,
+        Height: f.height,
+      });
+    });
+    return {
+      signerObjId: contacts[i].id,
+      signerPtr: pointer('contracts_Contactbook', contacts[i].id),
+      Role: 'signer',
+      Id: 1001 + i,
+      blockColor: BLOCK_COLORS[i % BLOCK_COLORS.length],
+      email: s.email,
+      placeHolder: [...byPage.entries()].sort((a, b) => a[0] - b[0]).map(([pageNumber, pos]) => ({ pageNumber, pos })),
+    };
+  });
+}
+
+async function describe(docId, extra = {}) {
+  const doc = await loadDocument(docId);
+  if (!doc) fail(404, 'not_found', 'Document not found.');
+  const snapshot = buildSnapshot(doc.toJSON());
+  const links = await signLinksForDocument(docId);
+  const byEmail = new Map(links.map(l => [l.email, l.url]));
+  snapshot.signers = snapshot.signers.map(s => ({ ...s, signingUrl: byEmail.get(s.email) || null }));
+  return { ...snapshot, ...extra };
+}
+
+async function createDocument(req, res) {
+  const key = req.headers['idempotency-key'];
+  if (typeof key !== 'string' || !/^[\x21-\x7e]{8,200}$/.test(key)) {
+    fail(400, 'idempotency_key_required', 'Idempotency-Key header (8 to 200 visible ASCII characters) is required.');
+  }
+  const input = parseCreateBody(req.body);
+  const bodySha256 = sha256Hex(stableStringify(req.body));
+  const keyHash = sha256Hex(key);
+  await withLock(`idem:${keyHash}`, async () => {
+    const find = new Parse.Query('micrxn_Idempotency');
+    find.equalTo('KeyHash', keyHash);
+    let row = await find.first({ useMasterKey: true });
+    if (row && row.get('State') !== 'done') {
+      // a previous attempt died before finishing: start over with this key
+      await row.destroy({ useMasterKey: true });
+      row = null;
+    }
+    if (row) {
+      if (row.get('BodySha256') !== bodySha256) {
+        fail(409, 'idempotency_key_reuse', 'This Idempotency-Key was already used with a different request body.');
+      }
+      return res.status(200).json(await describe(row.get('DocId'), { idempotentReplay: true }));
+    }
+    const pages = await inspectPdf(input.pdf);
+    const owner = await resolveOwner();
+    const ownerUserId = owner.get('UserId').id;
+    const tenantId = owner.get('TenantId')?.id;
+    const contacts = [];
+    for (const s of input.signers) contacts.push(await ensureContact({ ownerUserId, tenantId, email: s.email, name: s.name }));
+    const placeholders = buildPlaceholders(input.signers, contacts);
+    assertComposable(placeholders);
+    assertWidgetsFit(placeholders, pages);
+
+    row = new Parse.Object('micrxn_Idempotency');
+    row.set('KeyHash', keyHash);
+    row.set('BodySha256', bodySha256);
+    row.set('State', 'pending');
+    row.setACL(new Parse.ACL());
+    await row.save(null, { useMasterKey: true });
+
+    const originalSha256 = sha256Hex(input.pdf);
+    const url = await storeFile('original.pdf', input.pdf);
+    const doc = new Parse.Object('contracts_Document');
+    doc.set('Name', input.title);
+    if (input.note) doc.set('Note', input.note);
+    doc.set('URL', url);
+    doc.set('SignedUrl', url);
+    doc.set('OriginalSha256', originalSha256);
+    doc.set('ExtUserPtr', pointer('contracts_Users', owner.id));
+    doc.set('CreatedBy', pointer('_User', ownerUserId));
+    doc.set('Signers', contacts.map(c => pointer('contracts_Contactbook', c.id)));
+    doc.set('Placeholders', placeholders);
+    doc.set('SentToOthers', true);
+    doc.set('SendinOrder', true);
+    doc.set('SendInOrderStrict', true);
+    doc.set('IsEnableOTP', true);
+    doc.set('IsTourEnabled', false);
+    doc.set('AllowModifications', false);
+    doc.set('AutomaticReminders', false);
+    doc.set('NotifyOnSignatures', false);
+    doc.set('IsSendMail', input.sendEmail);
+    doc.set('TimeToCompleteDays', Math.max(1, Math.ceil((input.expiresAt.getTime() - Date.now()) / 86400000)));
+    doc.set('ExpiryDate', input.expiresAt);
+    doc.set('MicrxnService', true);
+    doc.set('DocSentAt', new Date());
+    doc.set('OriginIp', 'service-api');
+    const saved = await doc.save(null, { useMasterKey: true });
+    const links = [];
+    for (let i = 0; i < contacts.length; i++) {
+      links.push(await createSignLink({ docId: saved.id, contactId: contacts[i].id, email: input.signers[i].email }));
+    }
+    row.set('DocId', saved.id);
+    row.set('State', 'done');
+    await row.save(null, { useMasterKey: true });
+    await emitEvent({ docId: saved.id, type: 'document.sent' });
+    if (input.sendEmail) {
+      sendSigningInvitation({ docId: saved.id, contactId: contacts[0].id, url: signingUrl(links[0]) }).catch(() => {});
+    }
+    return res.status(201).json(await describe(saved.id, { idempotentReplay: false }));
+  });
+}
+
+async function downloadFile(req, res, kind) {
+  const doc = await loadDocument(req.params.id);
+  if (!doc) fail(404, 'not_found', 'Document not found.');
+  const json = doc.toJSON();
+  if (json.IsCompleted !== true) fail(409, 'not_completed', 'The document is not completed.');
+  const url = kind === 'signed' ? json.SignedUrl : json.CertificateUrl;
+  const expected = kind === 'signed' ? json.DocumentHash : json.CertificateSha256;
+  if (!url || !expected) fail(409, 'not_ready', 'The file is not available yet.');
+  const bytes = await readStoredFile(url);
+  const actual = sha256Hex(bytes);
+  if (actual !== expected) fail(500, 'integrity_error', 'Stored file does not match its recorded SHA-256.');
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Length', String(bytes.length));
+  res.set('X-Micrxn-Sha256', actual);
+  res.set('Content-Disposition', `attachment; filename="${kind === 'signed' ? 'signed' : 'certificate'}-${doc.id}.pdf"`);
+  res.set('Cache-Control', 'no-store');
+  return res.status(200).send(bytes);
+}
+
+async function revokeDocument(req, res) {
+  const id = req.params.id;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 500) : '';
+  await withLock(`doc:${id}`, async () => {
+    const doc = await loadDocument(id);
+    if (!doc) fail(404, 'not_found', 'Document not found.');
+    const json = doc.toJSON();
+    if (json.IsCompleted === true) fail(409, 'already_completed', 'A completed document cannot be revoked.');
+    if (json.IsDeclined === true && json.DeclineKind !== 'REVOKED') fail(409, 'already_declined', 'The document was declined by a signer.');
+    if (json.IsDeclined !== true) {
+      if (isExpired(json)) fail(409, 'already_expired', 'The document has expired.');
+      const update = new Parse.Object('contracts_Document');
+      update.id = id;
+      update.set('IsDeclined', true);
+      update.set('DeclineKind', 'REVOKED');
+      update.set('DeclineReason', reason);
+      update.set('DeclinedAt', new Date().toISOString());
+      await update.save(null, { useMasterKey: true });
+      await emitEvent({ docId: id, type: 'document.revoked' });
+    }
+  });
+  return res.status(200).json(await describe(id));
+}
+
+export function createServiceRouter() {
+  const router = express.Router();
+  router.use(authenticate);
+  router.get('/ping', (req, res) => res.json({ ok: true }));
+  router.post('/documents', handler(createDocument));
+  router.get('/documents/:id', handler(async (req, res) => res.json(await describe(req.params.id))));
+  router.get('/documents/:id/signed.pdf', handler((req, res) => downloadFile(req, res, 'signed')));
+  router.get('/documents/:id/certificate.pdf', handler((req, res) => downloadFile(req, res, 'certificate')));
+  router.post('/documents/:id/revoke', handler(revokeDocument));
+  router.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'Unknown route.' } }));
+  return router;
+}

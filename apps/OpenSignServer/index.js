@@ -21,6 +21,7 @@ import { fileGuard } from './micrxn/files.js';
 import { config as micrxnConfig } from './micrxn/config.js';
 import { ensureSchemas } from './micrxn/schema.js';
 import { startEventWorker } from './micrxn/events.js';
+import { createServiceRouter } from './micrxn/serviceApi.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -214,6 +215,8 @@ if (!process.env.TESTING) {
     const server = new ParseServer(config);
     await server.start();
     app.use(mountPath, server.app);
+    // Fork addition: service API for a backend (bearer token, no user session).
+    app.use('/micrxn/v1', createServiceRouter());
   } catch (err) {
     console.log(err);
     process.exit();
