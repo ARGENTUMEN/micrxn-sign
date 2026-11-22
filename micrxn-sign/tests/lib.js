@@ -131,7 +131,7 @@ function createBody(over = {}) {
       { email: 'signer.b@example.test', name: 'Signer Beta', order: 2, fields: [{ page: 1, x: 292, y: 500, width: 150, height: 60 }] },
     ],
     ...(over.expiresAt ? { expiresAt: over.expiresAt } : { expiresInDays: 7 }),
-    sendEmail: false,
+    sendEmail: over.sendEmail === true,
   };
 }
 async function createDoc(label, over = {}, key) {

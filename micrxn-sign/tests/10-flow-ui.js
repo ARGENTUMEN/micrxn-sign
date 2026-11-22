@@ -133,7 +133,7 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
     const ctx = await (await chromium.launch()).newContext();
     const page = await ctx.newPage();
     const foreign = [];
-    page.on('request', r => { if (r.url().includes('attacker.example.test')) foreign.push(r.url().slice(0, 80)); });
+    page.on('request', r => { if (new URL(r.url()).hostname === 'attacker.example.test') foreign.push(r.url().slice(0, 80)); });
     await page.goto(`${L.BASE}/success?docid=x&docurl=${encodeURIComponent('http://attacker.example.test/x.pdf')}&certificate=${encodeURIComponent('http://attacker.example.test/c.pdf')}&completed=true`, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
     await sleep(6000);
     const hrefs = await page.locator('a[href*="attacker.example.test"]').count().catch(() => 0);

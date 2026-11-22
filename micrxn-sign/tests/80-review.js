@@ -97,7 +97,7 @@ const mailBody = async id => (await (await fetch(`${L.MAILPIT}/api/v1/message/${
 
   // ---------- idempotency ----------------------------------------------
   const key = `fk-race-${Date.now()}`;
-  const body = L.createBody({ tag: 'I race' });
+  const body = L.createBody({ tag: `I race ${Date.now()}` });
   const race = await Promise.all(Array.from({ length: 6 }, (_, i) => svc(`concurrent create #${i + 1}`, 'POST', '/documents', body, { 'Idempotency-Key': key }, { quiet: true })));
   const ids = new Set(race.map(r => r.json?.providerDocumentId));
   const count = (await call('admin counts documents titled I race', 'GET', `/classes/contracts_Document?count=1&limit=0&where=${encodeURIComponent(JSON.stringify({ Name: body.title }))}`, AS, undefined, { quiet: true })).json.count;
