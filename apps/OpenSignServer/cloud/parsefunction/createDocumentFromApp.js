@@ -159,6 +159,9 @@ export default async function createDocumentFromApp(request) {
     // update documentCount in Users and tenant account
     setDocumentCount(currentExtUser.id);
 
+    // Fork change: the response carries a pointer to the creator, not the
+    // creator's user object (which includes the session token).
+    docRes.set('CreatedBy', Parse.User.createWithoutData(request.user.id));
     return docRes;
   } catch (error) {
     console.log('error in create document from app: ', error);

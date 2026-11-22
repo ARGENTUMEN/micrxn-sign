@@ -50,7 +50,8 @@ async function DocumentAftersave(request) {
           ? doc.get('TimeToCompleteDays') || 15 // keep your default=15 only for "undefined folder"
           : doc.get('TimeToCompleteDays'); // keep original behavior for AIDoc (no forced default)
 
-      if (typeof timeToCompleteDays === 'number' && createdAt) {
+      // Fork change: an expiry set explicitly by the service API is kept.
+      if (typeof timeToCompleteDays === 'number' && createdAt && !doc.get('MicrxnService')) {
         const expiryDate = new Date(createdAt);
         expiryDate.setDate(expiryDate.getDate() + timeToCompleteDays);
         doc.set('ExpiryDate', expiryDate);
@@ -102,9 +103,9 @@ async function DocumentAftersave(request) {
       newACL.setReadAccess(res?.CreatedBy?.objectId, true);
       newACL.setWriteAccess(res?.CreatedBy?.objectId, true);
     }
+    // Fork change: signers can read the document, never write it.
     UsersPtr.forEach(x => {
       newACL.setReadAccess(x.objectId, true);
-      newACL.setWriteAccess(x.objectId, true);
     });
 
     updateACL.setACL(newACL);

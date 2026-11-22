@@ -1,7 +1,10 @@
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH } from '../../Utils.js';
 import { setDocumentCount } from '../../utils/CountUtils.js';
+import { guardDocumentSave } from '../../micrxn/docGuard.js';
 
 async function DocumentBeforesave(request) {
+  // Fork change: write protection and sealing of the original (micrxn/docGuard.js).
+  await guardDocumentSave(request);
   if (!request.original) {
     const validations = [
       { field: 'Name', max: MAX_NAME_LENGTH },
