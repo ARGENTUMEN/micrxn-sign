@@ -23,6 +23,7 @@ import { ensureSchemas } from './micrxn/schema.js';
 import { startEventWorker } from './micrxn/events.js';
 import { createServiceRouter } from './micrxn/serviceApi.js';
 import { versionInfo } from './micrxn/version.js';
+import { createPublicApp } from './micrxn/publicListener.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -226,6 +227,9 @@ if (!process.env.TESTING) {
   }
 }
 
+// Fork addition: liveness probe (internal listener only).
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
 // Parse Server plays nicely with the rest of your web routes
 app.get('/', function (req, res) {
   res.status(200).send('opensign-server is running !!!');
@@ -244,6 +248,17 @@ if (!process.env.TESTING) {
     // otherwise the platform's readiness probe never succeeds and the deploy is killed.
     console.error('Database migration failed:', error);
   }
+  // Fork addition: two listeners. `port` (PORT, default 8080) is the INTERNAL
+  // listener with the full API, the service API, health and version; it must
+  // never be published. MICRXN_PUBLIC_PORT (default 8081) is the PUBLIC
+  // listener: only the allowlisted signer routes, everything else is 404.
+  const publicPort = Number.parseInt(process.env.MICRXN_PUBLIC_PORT || '8081', 10);
+  const publicServer = http.createServer(createPublicApp(app, process.env.PARSE_MOUNT || '/app'));
+  publicServer.keepAliveTimeout = 100000;
+  publicServer.headersTimeout = 100000;
+  publicServer.listen(publicPort, '0.0.0.0', function () {
+    console.log('micrxn public listener running on port ' + publicPort + '.');
+  });
   httpServer.listen(port, '0.0.0.0', function () {
     console.log('opensign-server running on port ' + port + '.');
     // Fork change: the fork's own classes must be locked to the master key

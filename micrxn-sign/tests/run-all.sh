@@ -9,6 +9,7 @@ step 00-bootstrap docker exec "$P-pw" node /tests/00-bootstrap.js || rc=1
 step 10-flow-ui docker exec "$P-pw" node /tests/10-flow-ui.js || rc=1
 step 20-negatives docker exec "$P-pw" node /tests/20-negatives.js || rc=1
 step 30-inside-server sh -c "docker exec -i $P-server node --input-type=module - < $HERE/30-inside-server.mjs" || rc=1
+step 60-exposure docker exec "$P-pw" node /tests/60-exposure.js || rc=1
 step 50-webhooks docker exec "$P-pw" node /tests/50-webhooks.js || rc=1
 # one-time codes must not appear in the server log
 codes="$(docker exec "$P-pw" node -e 'console.log((require("/evidence/state.json").otpCodesSeen||[]).join(" "))')"

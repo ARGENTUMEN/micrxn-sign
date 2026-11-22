@@ -9,12 +9,14 @@ const L = require('./lib.js');
 const { svc, check, finish, sha256, sleep, latestOtp } = L;
 const internalHost = new URL(L.BASE).hostname;
 
+const apiCalls = new Set();
 async function signInBrowser(browser, who, link, email, fieldKey, externalHosts) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
   const failed = [];
   page.on('request', r => { const u = new URL(r.url()); if (u.protocol.startsWith('http') && u.hostname !== internalHost) externalHosts.add(u.hostname); });
   page.on('requestfailed', r => failed.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
+  page.on('response', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) { let m = ''; try { m = JSON.parse(r.request().postData() || '{}')._method || ''; } catch { /* not json */ } apiCalls.add(`${r.status() === 404 ? 'BLOCKED ' : ''}${r.request().method()}${m ? '(' + m + ')' : ''} ${u.pathname.replace(/\/files\/.*/, '/files/*')}`); } });
   page.on('dialog', async d => { console.log(`   [${who}] dialog: ${d.message()}`); await d.accept(); });
   const shot = tag => page.screenshot({ path: `${L.EVIDENCE}/ui-${who}-${tag}.png` }).catch(() => {});
   let signStatus = null;
@@ -115,6 +117,8 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
   }
   check('MAIL-FOOTER', 'every e-mail of the flow carries the source link and none carries the upstream name, logo or addresses', mailOk, JSON.stringify([...new Set(subjects)]));
 
+  fs.writeFileSync(`${L.EVIDENCE}/ui-api-calls.json`, JSON.stringify([...apiCalls].sort(), null, 1));
+  check('ALLOWLIST', 'the signing pages worked through the PUBLIC listener and none of their API calls was blocked', apiCalls.size > 0 && ![...apiCalls].some(c => c.startsWith('BLOCKED')), [...apiCalls].sort().join(' | '));
   const done = await L.status('D1 final', D1);
   fs.writeFileSync(`${L.EVIDENCE}/D1-status.json`, JSON.stringify(done, null, 1).replace(/msl_[A-Za-z0-9_-]{43}/g, 'msl_<LINK_TOKEN>'));
   const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

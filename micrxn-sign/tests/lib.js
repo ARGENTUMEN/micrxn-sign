@@ -6,8 +6,12 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 
 const BASE = process.env.FK_BASE || 'http://localhost:3001';
-const API = `${BASE}/api/app`;
-const SVC = `${BASE}/api/micrxn/v1`;
+// BASE is what a browser sees (reverse proxy -> PUBLIC listener). INTERNAL is
+// the server's internal listener, where the backend and the operators work.
+const INTERNAL = process.env.FK_INTERNAL || 'http://localhost:8080';
+const PUB = `${BASE}/api/app`;
+const API = `${INTERNAL}/app`;
+const SVC = `${INTERNAL}/micrxn/v1`;
 const MAILPIT = process.env.FK_MAILPIT || 'http://127.0.0.1:8025';
 const APP_ID = process.env.APP_ID || 'opensign';
 const EVIDENCE = process.env.FK_EVIDENCE || '/evidence';
@@ -35,7 +39,7 @@ const save = o => fs.writeFileSync(STATE, JSON.stringify({ ...state(), ...o }, n
 async function call(label, method, url, headers = {}, body, opts = {}) {
   const full = url.startsWith('http') ? url : API + url;
   const h = { ...headers };
-  if (full.startsWith(API)) h['X-Parse-Application-Id'] = APP_ID;
+  if (full.startsWith(API) || full.startsWith(PUB)) h['X-Parse-Application-Id'] = APP_ID;
   if (body !== undefined && !h['Content-Type']) h['Content-Type'] = 'application/json';
   const started = new Date();
   const res = await fetch(full, { method, headers: h, body: body === undefined ? undefined : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body) });
@@ -168,4 +172,4 @@ async function adminLogin() {
   return r.json?.result;
 }
 
-module.exports = { BASE, API, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };
+module.exports = { BASE, API, PUB, INTERNAL, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };

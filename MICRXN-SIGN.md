@@ -63,6 +63,14 @@ Server (`apps/OpenSignServer`):
     their SHA-256, revoke, per-signer signing links.
 11. **Webhooks** on state changes, signed with HMAC-SHA256, retried with
     backoff, with a stable `eventId`.
+18. **Two listeners.** The INTERNAL listener (`PORT`, default 8080) carries
+    the full Parse API, the service API, `/health` and the version endpoint and
+    must never be published. The PUBLIC listener (`MICRXN_PUBLIC_PORT`,
+    default 8081) serves only the routes listed in
+    `apps/OpenSignServer/micrxn/publicRoutes.json` (what a signer's browser
+    needs); everything else is 404 and master-key credentials are refused
+    there. The shipped `Caddyfile` proxies `/api/*` to the public listener and
+    `docker-compose.yml` publishes no server, database or client port.
 12. **Removed:** `apps/OpenSignServer/cloud/customRoute` (excluded from the
     AGPL by the root `LICENSE` and without a licence of its own), its mount,
     the `senddeleterequest` function and the LibreOffice layer of the server
@@ -88,8 +96,8 @@ New code lives in `apps/OpenSignServer/micrxn/`; the test suite in
 
 ## Service API
 
-Base path `/micrxn/v1` on the server (behind the bundled reverse-proxy
-layout: `/api/micrxn/v1`). Header on every request:
+Base path `/micrxn/v1` on the server's INTERNAL listener (it is not
+reachable through the public listener or the bundled reverse proxy). Header on every request:
 `Authorization: Bearer <MICRXN_SERVICE_TOKEN>`. Errors are
 `{"error":{"code","message"}}`.
 
@@ -164,7 +172,7 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_ALLOW_LEGACY_SIGN_LINKS`, `MICRXN_TRUST_CF_CONNECTING_IP`,
 `MICRXN_OTP_TTL_SECONDS`, `MICRXN_OTP_MAX_ATTEMPTS`, `MICRXN_OTP_LOCK_SECONDS`,
 `MICRXN_OTP_MAX_ISSUES_PER_WINDOW`, `MICRXN_FILE_TOKEN_TTL_SECONDS`,
-`MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_SIGN_COMMIT` (set by
+`MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_PUBLIC_PORT`, `MICRXN_SIGN_COMMIT` (set by
 the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
 `REACT_APP_PRODUCT_NAME` (client).
 
@@ -178,5 +186,8 @@ Build: `docker build --build-arg MICRXN_SIGN_COMMIT=$(git rev-parse HEAD) -f app
   documents (no signers) cannot be signed.
 - Locks and idempotency are per process: run one server instance.
 - Sealing and file tokens are implemented for local file storage.
+- The administration UI needs the full API, so it works only against the
+  internal listener (for example through a private proxy); the public
+  listener is for signers.
 - The bootstrap of the first administrator is an API call
   (`addadmin` with `bootstrapSecret`); the upstream set-up page does not send it.

@@ -20,7 +20,7 @@ mkdir -p "$EVIDENCE"
 docker network inspect "$P-net" >/dev/null 2>&1 || docker network create --internal "$P-net" >/dev/null
 docker run -d --name "$P-pw" --network "$P-net" --memory 3g --cpus 2 --env-file "$ENV_FILE" \
   -e NODE_PATH=/pwmods -e FK_BASE="$BASE" -e HOOK_FAIL_FIRST_TYPES=document.sent -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" \
-  -e FK_SERVER_HOST="$P-server" -e FK_CLIENT_HOST="$P-client" \
+  -e FK_SERVER_HOST="$P-server" -e FK_CLIENT_HOST="$P-client" -e FK_INTERNAL="http://$P-server:8080" \
   -v "$TESTS":/tests:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
   -v "$P-mongo-data":/data/db -v "$EVIDENCE":/evidence \
   "$PW_IMAGE" sh /tests/stack/aux-entry.sh >/dev/null

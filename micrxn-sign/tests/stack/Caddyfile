@@ -4,7 +4,7 @@
 }
 :3001 {
 	handle_path /api/* {
-		reverse_proxy {$FK_SERVER_HOST}:8080
+		reverse_proxy {$FK_SERVER_HOST}:8081
 	}
 	handle {
 		reverse_proxy {$FK_CLIENT_HOST}:3000

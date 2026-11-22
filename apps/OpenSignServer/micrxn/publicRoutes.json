@@ -1,0 +1,73 @@
+{
+  "description": "Routes reachable on the PUBLIC listener. Paths are relative to the Parse mount (PARSE_MOUNT). Anything not listed answers 404 there. 'bodyMethod' is the only value of the Parse SDK '_method' override accepted for that route.",
+  "exact": [
+    {
+      "method": "POST",
+      "path": "/functions/resolvesignlink",
+      "why": "resolve the per-signer link token"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/SendOTPMailV1",
+      "why": "request the one-time code"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/AuthLoginAsMail",
+      "why": "exchange link token + code for a session"
+    },
+    {
+      "method": "POST",
+      "path": "/users/me",
+      "bodyMethod": "GET",
+      "why": "the browser SDK validates the session it just received"
+    },
+    {
+      "method": "GET",
+      "path": "/users/me",
+      "why": "same, without the SDK method override"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/getDocument",
+      "why": "fetch the document for display"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/getUserDetails",
+      "why": "signing page reads the signer's own profile"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/gettenant",
+      "why": "signing page reads sender presentation settings"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/triggerevent",
+      "why": "record that the signer viewed the document"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/signPdf",
+      "why": "submit the signature"
+    },
+    {
+      "method": "POST",
+      "path": "/functions/declinedoc",
+      "why": "decline"
+    },
+    {
+      "method": "GET",
+      "path": "/micrxn-sign/version",
+      "why": "source-code link (AGPL-3.0 section 13)"
+    }
+  ],
+  "prefix": [
+    {
+      "method": "GET",
+      "path": "/files/",
+      "why": "display and download of the signer's own copy; each file needs its short-lived token"
+    }
+  ]
+}

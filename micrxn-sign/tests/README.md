@@ -11,6 +11,7 @@ environment (an env file passed to the containers); none are stored here.
 | `20-negatives.js` | every negative case with its positive control |
 | `30-inside-server.mjs` | run with `docker exec` inside the server: storage-level checks |
 | `40-verify-pdfs.sh` | `pdfsig` / `pdftotext` checks of the downloaded files |
+| `60-exposure.js` | public listener: non-allowlisted routes are 404 (with internal positive controls), no master key, full signer journey |
 | `50-webhooks.js` | signature, shape, uniqueness and redelivery of webhooks |
 | `run-all.sh` | runs everything above in order against a started stack |
 | `stack/down.sh` | stops the containers (kept, not removed) |

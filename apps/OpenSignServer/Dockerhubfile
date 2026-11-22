@@ -24,7 +24,10 @@ LABEL org.opencontainers.image.revision="${MICRXN_SIGN_COMMIT}" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
 # Make port 8080 available to the world outside this container
+# 8080: INTERNAL listener (full API, service API) - never publish it.
+# 8081: PUBLIC listener (allowlisted signer routes only).
 EXPOSE 8080
+EXPOSE 8081
 
 # Define environment variables if needed
 # ENV NODE_ENV production

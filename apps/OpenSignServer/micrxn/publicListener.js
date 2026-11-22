@@ -1,0 +1,66 @@
+// MICRXN Sign fork: the PUBLIC listener.
+//
+// Parse Server exposes a large generic REST API. Only the handful of routes
+// a signer's browser needs are reachable here (see publicRoutes.json);
+// everything else answers 404. A request can never carry master-key
+// credentials through this listener, whatever MICRXN_MASTER_KEY_IPS says.
+// The full API stays on the INTERNAL listener, which must not be published.
+import express from 'express';
+import fs from 'node:fs';
+
+const routes = JSON.parse(fs.readFileSync(new URL('./publicRoutes.json', import.meta.url), 'utf8'));
+const FORBIDDEN_HEADERS = ['x-parse-master-key', 'x-parse-maintenance-key', 'x-micrxn-internal', 'x-micrxn-bootstrap', 'x-http-method-override'];
+const FORBIDDEN_BODY_KEYS = ['_MasterKey', '_MaintenanceKey', '_masterKey', 'bootstrapSecret'];
+const SAFE_SEGMENT = /^[A-Za-z0-9._@~-]+(?:\/[A-Za-z0-9._@~-]+)*$/;
+
+const notFound = res => res.status(404).json({ error: 'not found' });
+
+export function createPublicApp(innerApp, mountPath) {
+  const mount = mountPath.replace(/\/+$/, '');
+  const exact = new Map(routes.exact.map(r => [`${r.method} ${mount}${r.path}`, r]));
+  const prefixes = routes.prefix.map(r => ({ ...r, full: `${mount}${r.path}` }));
+  const knownPaths = new Set(routes.exact.map(r => `${mount}${r.path}`));
+
+  const match = (method, path) => {
+    const hit = exact.get(`${method} ${path}`);
+    if (hit) return hit;
+    return prefixes.find(p => p.method === method && path.startsWith(p.full) && SAFE_SEGMENT.test(path.slice(p.full.length))) || null;
+  };
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    const raw = req.originalUrl.split('?')[0];
+    // no dot segments, doubled slashes, encoded separators or backslashes
+    if (raw !== req.path || /\/\.{1,2}(\/|$)|\/\/|%2f|%5c|%2e|\\/i.test(raw)) return notFound(res);
+    for (const header of FORBIDDEN_HEADERS) {
+      if (req.headers[header] !== undefined) return notFound(res);
+    }
+    if (req.method === 'OPTIONS') {
+      const preflightOk = knownPaths.has(req.path) || prefixes.some(p => req.path.startsWith(p.full));
+      return preflightOk ? next() : notFound(res);
+    }
+    const route = match(req.method, req.path);
+    if (!route) return notFound(res);
+    req.micrxnPublicRoute = route;
+    return next();
+  });
+  // The browser SDK posts JSON as text/plain, so the body is parsed whatever
+  // its content type; it is inspected before Parse Server ever sees it.
+  app.use(express.json({ type: () => true, limit: '100mb' }));
+  app.use((err, req, res, next) => (err ? res.status(400).json({ error: 'invalid body' }) : next()));
+  app.use((req, res, next) => {
+    const route = req.micrxnPublicRoute;
+    const body = req.body;
+    if (route && body && typeof body === 'object') {
+      if (Array.isArray(body) || FORBIDDEN_BODY_KEYS.some(key => Object.hasOwn(body, key))) return notFound(res);
+      if (Object.hasOwn(body, '_method') && body._method !== route.bodyMethod) return notFound(res);
+      if (route.bodyMethod && body._method !== route.bodyMethod) return notFound(res);
+    }
+    return next();
+  });
+  app.use((req, res) => innerApp(req, res));
+  return app;
+}
+
+export const publicRoutes = routes;

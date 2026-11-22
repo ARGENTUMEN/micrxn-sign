@@ -1,7 +1,11 @@
+# Fork change: the reverse proxy forwards browser traffic to the server's
+# PUBLIC listener (port 8081, allowlisted signer routes only). The INTERNAL
+# listener (port 8080: full Parse API, service API, health) is not proxied
+# here and must not be published.
 {$HOST_URL} {
     reverse_proxy client:3000
     handle_path /api/* {
-        reverse_proxy server:8080
+        reverse_proxy server:8081
             rewrite * {uri}
     }
 }
