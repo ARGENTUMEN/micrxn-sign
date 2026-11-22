@@ -2,6 +2,7 @@ import { projectDocumentResponse } from './getDocumentResponse.js';
 import {
   assertSessionForDocument,
   findSignerForUser,
+  isExpired,
   isOwner,
   requireUser,
 } from '../../micrxn/actors.js';
@@ -57,6 +58,22 @@ export default async function getDocument(request) {
       } catch (err) {
         return denied;
       }
+    }
+    // Fork change: once a document is declined, revoked or expired, a signer
+    // only learns that fact; content and files stay with the owner.
+    if (!isOwner(json, user.id) && json.IsCompleted !== true && (json.IsDeclined === true || isExpired(json))) {
+      return {
+        objectId: json.objectId,
+        Name: json.Name,
+        IsCompleted: false,
+        IsDeclined: json.IsDeclined === true,
+        DeclineReason: json.DeclineReason || '',
+        ExpiryDate: json.ExpiryDate,
+        Signers: [],
+        Placeholders: [],
+        AuditTrail: [],
+        closed: true,
+      };
     }
     return projectDocumentResponse(json, include);
   } catch (err) {
