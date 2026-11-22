@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
+const http = require('node:http');
 
 const BASE = process.env.FK_BASE || 'http://localhost:3001';
 // BASE is what a browser sees (reverse proxy -> PUBLIC listener). INTERNAL is
@@ -175,4 +176,20 @@ async function adminLogin() {
   return r.json?.result;
 }
 
-module.exports = { BASE, API, PUB, PUBD, INTERNAL, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };
+// Sends a request exactly as written: the path is not normalised and any
+// header (Host included) can be set.
+function rawRequest(url, { method = 'GET', headers = {}, body } = {}) {
+  const m = url.match(/^http:\/\/([^/:]+)(?::(\d+))?(\/.*)?$/);
+  return new Promise(resolve => {
+    const req = http.request({ host: m[1], port: Number(m[2] || 80), path: m[3] || '/', method, headers: { ...headers, ...(body !== undefined ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', err => resolve({ status: 0, headers: {}, text: String(err.message) }));
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+module.exports = { rawRequest, BASE, API, PUB, PUBD, INTERNAL, SVC, MAILPIT, EVIDENCE, call, fn, svc, ST, SVCH, check, finish, refused, makePdf, makePng, SOURCE_TEXT, ALTERED_TEXT, createBody, createDoc, tokenOf, latestOtp, otpLogin, sign, status, adminLogin, sha256, sleep, state, save, redact };

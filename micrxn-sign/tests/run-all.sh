@@ -10,15 +10,18 @@ step 00-bootstrap docker exec "$P-pw" node /tests/00-bootstrap.js || rc=1
 step 10-flow-ui docker exec "$P-pw" node /tests/10-flow-ui.js || rc=1
 step 20-negatives docker exec "$P-pw" node /tests/20-negatives.js || rc=1
 step 30-inside-server sh -c "docker exec -i $P-server node --input-type=module - < $HERE/30-inside-server.mjs" || rc=1
+cat "$EVIDENCE/startup-checks.log" >> "$EVIDENCE/run.log" 2>/dev/null
+step 81-unit-net sh -c "docker exec -i $P-server node --input-type=module - < $HERE/81-unit-net.mjs" || rc=1
+step 80-review docker exec ${FK_BASELINE:+-e FK_BASELINE=1} "$P-pw" node /tests/80-review.js || rc=1
 step 60-exposure docker exec "$P-pw" node /tests/60-exposure.js || rc=1
 step 50-webhooks docker exec "$P-pw" node /tests/50-webhooks.js || rc=1
 # one-time codes must not appear in the server log
 codes="$(docker exec "$P-pw" node -e 'console.log((require("/evidence/state.json").otpCodesSeen||[]).join(" "))')"
-hits=0; for c in $codes; do n="$(docker logs "$P-server" 2>&1 | grep -c -- "$c")"; hits=$((hits + n)); done
-if [ -n "$codes" ] && [ "$hits" -eq 0 ]; then echo "   PASS OTP-LOG no mailed code appears in the server log" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL OTP-LOG codes in server log: $hits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
+hits=0; for c in $codes; do n="$( { docker logs "$P-server" 2>&1; docker exec "$P-server" sh -c "cat /usr/src/app/logs/* 2>/dev/null"; } | grep -c -- "$c")"; hits=$((hits + n)); done
+if [ -n "$codes" ] && [ "$hits" -eq 0 ]; then echo "   PASS OTP-LOG no mailed code appears in the server output or in Parse Server's logs/ directory" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL OTP-LOG codes in server log: $hits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
 # signing-link tokens must not appear in any log
-linkhits="$( { docker logs "$P-server" 2>&1; docker logs "$P-client" 2>&1; docker exec "$P-pw" sh -c "cat /evidence/logs/caddy.log /evidence/logs/hook.log /evidence/logs/mongod.log"; } | grep -c "msl_[A-Za-z0-9_-]\{43\}")"
-if [ "$linkhits" -eq 0 ]; then echo "   PASS LINK-LOG no signing-link token appears in server, client, proxy, receiver or database logs" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL LINK-LOG tokens in logs: $linkhits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
+linkhits="$( { docker logs "$P-server" 2>&1; docker exec "$P-server" sh -c "cat /usr/src/app/logs/* 2>/dev/null"; docker logs "$P-client" 2>&1; docker exec "$P-pw" sh -c "cat /evidence/logs/caddy.log /evidence/logs/hook.log /evidence/logs/mongod.log"; } | grep -c "msl_[A-Za-z0-9_-]\{43\}")"
+if [ "$linkhits" -eq 0 ]; then echo "   PASS LINK-LOG no signing-link token appears in server output, Parse Server's logs/ directory, client, proxy, receiver or database logs" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL LINK-LOG tokens in logs: $linkhits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
 step 70-restart sh "$HERE/70-restart.sh" || rc=1
 if [ -n "${FK_PDF_IMAGE:-}" ]; then
   docker stop "$P-client" >/dev/null   # keep at most three containers running

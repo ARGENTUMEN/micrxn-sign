@@ -12,7 +12,8 @@ environment (an env file passed to the containers); none are stored here.
 | `30-inside-server.mjs` | run with `docker exec` inside the server: storage-level checks |
 | `40-verify-pdfs.sh` | `pdfsig` / `pdftotext` checks of the downloaded files |
 | `60-exposure.js` | public listener: non-allowlisted routes are 404 (with internal positive controls), no master key, full signer journey |
-| `70-restart.sh` (+ `71`, `72`) | webhook delivery survives a server restart; permissions tampered in MongoDB are reset at start |
+| `70-restart.sh` (+ `71`, `72`, `73`) | webhook delivery survives a server restart; permissions tampered in MongoDB are reset at start; original modified on disk; webhook give-up; legacy-contact migration |
+| `80-review.js`, `81-unit-net.mjs` | session scope and lifetime, image limits, code budgets, lookups, closed documents, roster, idempotency races, concurrent signing, service API front door, mail content; client-address logic |
 | `50-webhooks.js` | signature, shape, uniqueness and redelivery of webhooks |
 | `run-all.sh` | runs everything above in order against a started stack |
 | `stack/down.sh` | stops the containers (kept, not removed) |

@@ -16,15 +16,19 @@ ENV_FILE="${FK_ENV_FILE:?}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; AUX_BIN="${FK_AUX_
 P="${FK_PREFIX:-msign-test}"
 CPUS="${FK_CPUS:-1}"
 TESTS="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$TESTS/../.." && pwd)"
 PW_IMAGE="${FK_PW_IMAGE:-mcr.microsoft.com/playwright:v1.49.1-noble}"
 SOURCE_URL="${FK_SOURCE_CODE_URL:-https://github.com/ARGENTUMEN/micrxn-sign}"
 BASE="http://$P-pw:3001"
 mkdir -p "$EVIDENCE"
+# A server that is given a webhook target and a weak secret must refuse to start.
+PROBE="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CPUS" -e MASTER_KEY=x -e MICRXN_WEBHOOK_URL=http://receiver.invalid/hook -e MICRXN_WEBHOOK_SECRET=too-short "$SERVER_IMAGE" sh -c 'timeout 40 node index.js; echo "exit=$?"' 2>&1 | tail -3)"
+case "$PROBE" in *"MICRXN_WEBHOOK_SECRET must be at least 32"*"exit=1"*) echo "   PASS WEAK-WEBHOOK-SECRET the server refuses to start with a short webhook secret" | tee "$EVIDENCE/startup-checks.log";; *) echo "   FAIL WEAK-WEBHOOK-SECRET $(echo "$PROBE" | tr '\n' ' ' | cut -c1-120)" | tee "$EVIDENCE/startup-checks.log";; esac
 docker network inspect "$P-net" >/dev/null 2>&1 || docker network create --internal "$P-net" >/dev/null
 docker run -d --name "$P-pw" --network "$P-net" --memory 3g --cpus "$CPUS" --env-file "$ENV_FILE" \
   -e NODE_PATH=/pwmods -e FK_BASE="$BASE" -e HOOK_FAIL_FIRST_TYPES=document.sent -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" \
-  -e FK_SERVER_HOST="$P-server" -e FK_CLIENT_HOST="$P-client" -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
-  -v "$TESTS":/tests:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
+  -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_OTP_TTL_SECONDS=20 -e FK_FILE_TOKEN_TTL_SECONDS=20 -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
+  -v "$TESTS":/tests:ro -v "$REPO/Caddyfile":/shipped/Caddyfile:ro -v "$REPO/micrxn-sign/tools":/tools:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
   -v "$P-mongo-data":/data/db -v "$EVIDENCE":/evidence \
   "$PW_IMAGE" sh /tests/stack/aux-entry.sh >/dev/null
 sleep "${FK_HELPER_WAIT:-25}"
@@ -34,6 +38,7 @@ docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus "$CPUS" -
   -e SMTP_ENABLE=true -e SMTP_HOST="$P-pw" -e SMTP_PORT=1025 -e SMTP_USER_EMAIL=mailer@example.test \
   -e PUBLIC_URL="$BASE" -e SERVER_URL="$BASE/api/app" -e MICRXN_PUBLIC_APP_URL="$BASE" \
   -e MONGO_ROOT_PASSWORD= -e TEST_ADMIN_PASSWORD= \
+  -e MICRXN_OTP_TTL_SECONDS=20 -e MICRXN_FILE_TOKEN_TTL_SECONDS=20 -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
   -e MICRXN_WEBHOOK_URL="http://$P-pw:9000/hook" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
   -v "$P-files":/usr/src/app/files "$SERVER_IMAGE" >/dev/null
 docker run -d --name "$P-client" --network "$P-net" --memory 512m --cpus "$CPUS" \

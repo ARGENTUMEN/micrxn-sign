@@ -15,6 +15,7 @@ if [ ! -f /data/db/.users-created ]; then
   MONGO_INITDB_DATABASE=MicrxnSignTest /aux/bin/mongosh --quiet -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --file /tests/stack/init-app-user.js >/evidence/logs/mongo-init.log 2>&1 && touch /data/db/.users-created
 fi
 /aux/bin/mailpit --listen 0.0.0.0:8025 --smtp 0.0.0.0:1025 >/evidence/logs/mailpit.log 2>&1 &
-/aux/bin/caddy run --config /tests/stack/Caddyfile --adapter caddyfile >/evidence/logs/caddy.log 2>&1 &
+# the reverse proxy runs the Caddyfile shipped at the root of the repository
+/aux/bin/caddy run --config /shipped/Caddyfile --adapter caddyfile >/evidence/logs/caddy.log 2>&1 &
 HOOK_LOG=/evidence/webhook.log node /tests/hook-listener.js >/evidence/logs/hook.log 2>&1 &
 exec sleep infinity

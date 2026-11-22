@@ -11,6 +11,7 @@ const { svc, check, finish, sha256, sleep, latestOtp } = L;
 const internalHost = new URL(L.BASE).hostname;
 
 const apiCalls = new Set();
+const cspViolations = new Set();
 async function signInBrowser(browser, who, link, email, fieldKey, externalHosts) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
@@ -18,6 +19,7 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
   page.on('request', r => { const u = new URL(r.url()); if (u.protocol.startsWith('http') && u.hostname !== internalHost) externalHosts.add(u.hostname); });
   page.on('requestfailed', r => failed.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
   page.on('response', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) { let m = ''; try { m = JSON.parse(r.request().postData() || '{}')._method || ''; } catch { /* not json */ } apiCalls.add(`${r.status() === 404 ? 'BLOCKED ' : ''}${r.request().method()}${m ? '(' + m + ')' : ''} ${u.pathname.replace(/\/files\/.*/, '/files/*')}`); } });
+  page.on('console', m => { if (/Content Security Policy|Refused to/i.test(m.text())) cspViolations.add(m.text().slice(0, 160)); });
   page.on('dialog', async d => { console.log(`   [${who}] dialog: ${d.message()}`); await d.accept(); });
   const shot = tag => page.screenshot({ path: `${L.EVIDENCE}/ui-${who}-${tag}.png` }).catch(() => {});
   let signStatus = null;
@@ -120,6 +122,24 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
 
   fs.writeFileSync(`${L.EVIDENCE}/ui-api-calls.json`, JSON.stringify([...apiCalls].sort(), null, 1));
   check('ALLOWLIST', 'the signing pages worked through the PUBLIC listener and none of their API calls was blocked', apiCalls.size > 0 && ![...apiCalls].some(c => c.startsWith('BLOCKED')), [...apiCalls].sort().join(' | '));
+  check('CSP', 'the signing pages ran under the shipped Content-Security-Policy without a single violation', cspViolations.size === 0, [...cspViolations].slice(0, 3).join(' | '));
+  const home = await fetch(`${L.BASE}/`);
+  const hdr = n => home.headers.get(n) || '';
+  check('SEC-HEADERS', 'the proxy sends nosniff, no-referrer, frame denial and a CSP with frame-ancestors none', hdr('x-content-type-options') === 'nosniff' && hdr('referrer-policy') === 'no-referrer' && /frame-ancestors 'none'/.test(hdr('content-security-policy')) && /default-src 'self'/.test(hdr('content-security-policy')) && hdr('x-frame-options') === 'DENY', `csp=${hdr('content-security-policy').slice(0, 60)}`);
+  const lic = [await fetch(`${L.BASE}/vendor/LiberationSans.LICENSE.txt`), await fetch(`${L.BASE}/vendor/pdfjs-dist.LICENSE.txt`), await fetch(`${L.BASE}/vendor/bootstrap-4.0.0.LICENSE.txt`)];
+  const licText = await Promise.all(lic.map(r => r.text()));
+  check('LICENCE-FILES', 'the built client serves the licence texts of the bundled font, pdf.js and Bootstrap', lic.every(r => r.status === 200) && /SIL OPEN FONT LICENSE/i.test(licText[0]) && /Apache License/i.test(licText[1]) && /MIT/i.test(licText[2]), lic.map(r => r.status).join('/'));
+  {
+    const ctx = await (await chromium.launch()).newContext();
+    const page = await ctx.newPage();
+    const foreign = [];
+    page.on('request', r => { if (r.url().includes('attacker.example.test')) foreign.push(r.url().slice(0, 80)); });
+    await page.goto(`${L.BASE}/success?docid=x&docurl=${encodeURIComponent('http://attacker.example.test/x.pdf')}&certificate=${encodeURIComponent('http://attacker.example.test/c.pdf')}&completed=true`, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+    await sleep(6000);
+    const hrefs = await page.locator('a[href*="attacker.example.test"]').count().catch(() => 0);
+    check('SUCCESS-URL', 'the success page neither fetches nor links a file URL from another origin', foreign.length === 0 && hrefs === 0, `requests=${foreign.length} links=${hrefs}`);
+    await ctx.browser().close();
+  }
   const done = await L.status('D1 final', D1);
   fs.writeFileSync(`${L.EVIDENCE}/D1-status.json`, JSON.stringify(done, null, 1).replace(/msl_[A-Za-z0-9_-]{43}/g, 'msl_<LINK_TOKEN>'));
   const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

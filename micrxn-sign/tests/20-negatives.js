@@ -65,12 +65,15 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   // honest signing, with an ALTERED pdf in the request body (substitution attempt)
   const sa = await sign('A signs X (own session) while submitting an ALTERED pdf', X.id, a.session, { userId: a.contactId, pdfFile: altered });
   check('SIGN-A', 'A signs with own session (positive control)', sa.json?.result?.status === 'success', JSON.stringify(sa.json).slice(0, 60));
+  const meA = await call('NEG users/me with the session A just signed with', 'GET', '/users/me', ST(a.session), undefined, { quiet: true });
+  check('SESSION-END-A', 'the session A signed with is gone', meA.status >= 400);
+  const aAgain = await otpLogin(A, X.links[A], 'A again on X (link + new code)');
   s = await status('X after A signed', X.id);
   check('VIEW-keep', 'signing keeps the viewed timestamp and status becomes PARTIALLY_SIGNED', s.status === 'PARTIALLY_SIGNED' && s.signers[0].status === 'SIGNED' && Boolean(s.signers[0].viewedAt));
-  await fn('triggerevent viewed as A after signing', 'triggerevent', { event: 'viewed', contactId: a.contactId, body: { objectId: X.id } }, { sessiontoken: a.session }, { quiet: true });
+  await fn('triggerevent viewed as A after signing', 'triggerevent', { event: 'viewed', contactId: a.contactId, body: { objectId: X.id } }, { sessiontoken: aAgain.session }, { quiet: true });
   const s2 = await status('X after A viewed again', X.id);
   check('VIEW-NO-DOWNGRADE', 'a later view does not downgrade the signature', s2.signers[0].status === 'SIGNED' && s2.signers[0].signedAt === s.signers[0].signedAt);
-  const again = await sign('NEG A signs X a second time (before completion)', X.id, a.session, { userId: a.contactId });
+  const again = await sign('NEG A signs X a second time (before completion)', X.id, aAgain.session, { userId: a.contactId });
   check('RESIGN-1', 'a signer cannot sign twice before completion', refused(again), again.json?.error);
   const early = await svc('NEG download signed.pdf before completion', 'GET', `/documents/${X.id}/signed.pdf`);
   check('DL-neg', 'the signed PDF cannot be downloaded before completion', early.status === 409, early.json?.error?.code);
@@ -78,7 +81,8 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   check('SIGN-B', 'B signs after A (positive control)', sb.json?.result?.status === 'success');
   s = await status('X completed', X.id);
   check('X-done', 'X is COMPLETED', s.status === 'COMPLETED');
-  const re1 = await sign('NEG A signs X again after completion', X.id, a.session, { userId: a.contactId });
+  const a2 = await otpLogin(A, X.links[A], 'A on completed X (link + new code)');
+  const re1 = await sign('NEG A signs X again after completion', X.id, a2.session, { userId: a.contactId });
   const re2 = await sign('NEG unauthenticated sign of completed X', X.id, null, { userId: a.contactId });
   const s3 = await status('X after re-sign attempts', X.id);
   check('RESIGN-2', 'a completed document cannot be signed again; hash unchanged', refused(re1) && refused(re2) && s3.signedPdfSha256 === s.signedPdfSha256, `${re1.json?.error}`);
@@ -99,7 +103,7 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   L.save({ X: X.id, XoriginalSha256: s.originalSha256, Xsigned: sha256(xs.buf), Xcertificate: sha256(xc.buf), XdownloadedAt: new Date().toISOString() });
 
   // ---------- files and open functions ---------------------------------
-  const doc = (await fn('getDocument X as A (file urls)', 'getDocument', { docId: X.id }, { sessiontoken: a.session }, { quiet: true })).json.result;
+  const doc = (await fn('getDocument X as A (file urls)', 'getDocument', { docId: X.id }, { sessiontoken: a2.session }, { quiet: true })).json.result;
   const bare = doc.SignedUrl.split('?')[0];
   const f0 = await call('NEG GET stored file without token', 'GET', bare);
   const f1 = await call('POS GET stored file with the token issued to a party', 'GET', doc.SignedUrl, {}, undefined, { show: 40 });
@@ -111,18 +115,18 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   check('FILE', 'file GET: no token refused, token for another file refused, own token works', f0.status === 401 && f2.status === 401 && f1.status === 200, `${f0.status}/${f2.status}/${f1.status}`);
   const g0 = await fn('NEG getsignedurl unauthenticated (docId + file url)', 'getsignedurl', { docId: X.id, url: bare });
   const g1 = await fn('NEG getsignedurl as C (not a party of X)', 'getsignedurl', { docId: X.id, url: bare }, ST(c.session));
-  const g2 = await fn('NEG getsignedurl as A for a file of Y under docId X', 'getsignedurl', { docId: X.id, url: ydoc.URL.split('?')[0] }, ST(a.session));
-  const g3 = await fn('NEG getsignedurl as A without docId', 'getsignedurl', { url: ydoc.URL.split('?')[0] }, ST(a.session));
-  const g4 = await fn('POS getsignedurl as A for X own file', 'getsignedurl', { docId: X.id, url: bare }, ST(a.session), { show: 60 });
+  const g2 = await fn('NEG getsignedurl as A for a file of Y under docId X', 'getsignedurl', { docId: X.id, url: ydoc.URL.split('?')[0] }, ST(a2.session));
+  const g3 = await fn('NEG getsignedurl as A without docId', 'getsignedurl', { url: ydoc.URL.split('?')[0] }, ST(a2.session));
+  const g4 = await fn('POS getsignedurl as A for X own file', 'getsignedurl', { docId: X.id, url: bare }, ST(a2.session), { show: 60 });
   const g4d = typeof g4.json?.result === 'string' ? await call('POS download via getsignedurl result', 'GET', g4.json.result, {}, undefined, { show: 30 }) : { status: 0 };
   check('GETSIGNEDURL', 'getsignedurl: unauthenticated, non-party, foreign file and doc-less signer calls refused; party + own file works', refused(g0) && refused(g1) && refused(g2) && refused(g3) && g4d.status === 200, `${g0.json?.code}/${g1.json?.code}/${g2.json?.code}/${g3.json?.code}/${g4d.status}`);
   const fu = await fn('NEG fileupload unauthenticated', 'fileupload', { url: bare });
-  const fuA = await fn('NEG fileupload as signer A', 'fileupload', { url: bare }, ST(a.session));
+  const fuA = await fn('NEG fileupload as signer A', 'fileupload', { url: bare }, ST(a2.session));
   check('FILEUPLOAD', 'fileupload does not mint links for anonymous callers or signer contacts', refused(fu) && refused(fuA));
-  const yDoc = await fn('NEG getDocument Y as A (not a party)', 'getDocument', { docId: other.id }, { sessiontoken: a.session });
+  const yDoc = await fn('NEG getDocument Y as A (not a party)', 'getDocument', { docId: other.id }, { sessiontoken: a2.session });
   check('N1-other', 'a signer of X cannot read document Y', refused(yDoc));
   const m0 = await fn('NEG sendmailv3 unauthenticated', 'sendmailv3', { from: 'anyone', recipient: 'victim@example.test', subject: 'relay test', html: '<p>x</p>' });
-  const m1 = await fn('NEG sendmailv3 as signer A', 'sendmailv3', { from: 'a', recipient: 'victim@example.test', subject: 'relay test', html: '<p>x</p>' }, ST(a.session));
+  const m1 = await fn('NEG sendmailv3 as signer A', 'sendmailv3', { from: 'a', recipient: 'victim@example.test', subject: 'relay test', html: '<p>x</p>' }, ST(a2.session));
   const m2 = await fn('NEG sendmailv3 as admin to a stranger', 'sendmailv3', { from: 'admin', recipient: 'victim@example.test', subject: 'relay test', html: '<p>x</p>' }, AS);
   const m3 = await fn('POS sendmailv3 as admin to a signer of an own document', 'sendmailv3', { from: 'admin', recipient: A, subject: 'fork positive control', html: '<p>hello</p>' }, AS);
   await sleep(800);
@@ -155,8 +159,8 @@ const ptr = id => ({ __type: 'Pointer', className: 'contracts_Contactbook', obje
   const d2raw = (await call('D2 state read by the owner over REST', 'GET', `/classes/contracts_Document/${D2}`, AS, undefined, { quiet: true })).json;
   check('D2', 'with IsEnableOTP=false nothing works without a session: read, view, sign, decline all refused; order enforced; document untouched', refused(d2a) && refused(d2b) && refused(d2c) && refused(d2d) && refused(d2e) && !d2raw.IsCompleted && !d2raw.IsDeclined && !(d2raw.AuditTrail || []).length, `IsCompleted=${d2raw.IsCompleted} IsDeclined=${d2raw.IsDeclined} audit=${(d2raw.AuditTrail || []).length}`);
   check('SEAL-UI', 'a document created through the UI function is sealed with the hash of its stored bytes', d2raw.OriginalSha256 === sha256(L.makePdf(L.SOURCE_TEXT)), d2raw.OriginalSha256);
-  const d2f = await sign('POS A signs D2 with the session it already holds', D2, a.session, { userId: cA });
-  check('D2-pos', 'the signer of D2 can sign it with an authenticated session', d2f.json?.result?.status === 'success', JSON.stringify(d2f.json).slice(0, 80));
+  const d2f = await sign('NEG A signs D2 with a session issued for X', D2, a2.session, { userId: cA });
+  check('SESSION-DOC', 'a session issued for X does not sign D2, where the same e-mail is a signer', refused(d2f), JSON.stringify(d2f.json).slice(0, 80));
 
   // ---------- D3: decline by signer; D4: revoke; D4b -------------------
   const D3 = await createDoc('D3 decline');
