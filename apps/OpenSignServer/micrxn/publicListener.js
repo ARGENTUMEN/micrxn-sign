@@ -11,9 +11,12 @@ import { config } from './config.js';
 import { clientAddress } from './net.js';
 
 const routes = JSON.parse(fs.readFileSync(new URL('./publicRoutes.json', import.meta.url), 'utf8'));
-const FORBIDDEN_HEADERS = ['x-parse-master-key', 'x-parse-maintenance-key', 'x-micrxn-internal', 'x-micrxn-bootstrap', 'x-http-method-override'];
+// `authorization` is refused outright: Parse Server also accepts the master
+// key as HTTP Basic credentials, and no signer route needs that header.
+const FORBIDDEN_HEADERS = ['authorization', 'x-parse-master-key', 'x-parse-maintenance-key', 'x-micrxn-internal', 'x-micrxn-bootstrap', 'x-http-method-override'];
 const FORBIDDEN_BODY_KEYS = ['_MasterKey', '_MaintenanceKey', '_masterKey', 'bootstrapSecret'];
-const SAFE_SEGMENT = /^[A-Za-z0-9._@~-]+(?:\/[A-Za-z0-9._@~-]+)*$/;
+// exactly <application id>/<file name>, nothing deeper
+const SAFE_SEGMENT = /^[A-Za-z0-9._@~-]+\/[A-Za-z0-9._@~-]+$/;
 
 const notFound = res => res.status(404).json({ error: 'not found' });
 const tooLarge = res => res.status(413).json({ error: 'request body too large' });
