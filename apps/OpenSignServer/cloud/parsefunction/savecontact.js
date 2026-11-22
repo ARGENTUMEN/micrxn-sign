@@ -1,3 +1,5 @@
+import { randomUnusablePassword } from '../../micrxn/util.js';
+
 export default async function savecontact(request) {
   const name = request.params.name;
   const phone = request.params.phone;
@@ -43,7 +45,8 @@ export default async function savecontact(request) {
         _user.set('name', name);
         _user.set('username', email);
         _user.set('email', email);
-        _user.set('password', email);
+        // Fork change: contact users get a random password nobody knows.
+        _user.set('password', randomUnusablePassword());
         if (phone) {
           _user.set('phone', phone);
         }
@@ -65,8 +68,9 @@ export default async function savecontact(request) {
       } catch (err) {
         console.log('err ', err);
         if (err.code === 202) {
-          const params = { email: email };
-          const userRes = await Parse.Cloud.run('getUserId', params);
+          const existingQuery = new Parse.Query(Parse.User);
+          existingQuery.equalTo('username', email);
+          const userRes = await existingQuery.first({ useMasterKey: true });
           contactQuery.set('CreatedBy', currentUserPtr);
           contactQuery.set('UserId', {
             __type: 'Pointer',

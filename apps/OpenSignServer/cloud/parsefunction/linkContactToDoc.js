@@ -1,3 +1,5 @@
+import { randomUnusablePassword } from '../../micrxn/util.js';
+import { requireAccount } from '../../micrxn/actors.js';
 // `saveRoleContact` is used to save user in contracts_Guest role and create contact
 const saveRoleContact = async contact => {
   const contactQuery = new Parse.Object('contracts_Contactbook');
@@ -45,6 +47,8 @@ export default async function linkContactToDoc(req) {
   const phone = req.params.phone;
   const jobTitle = req.params.jobTitle;
   const company = req.params.company;
+  // Fork change: only a registered account may link contacts to a document.
+  await requireAccount(req);
   try {
     if (docId) {
       // Execute the query to get the document with the specified 'docId'
@@ -222,7 +226,8 @@ export default async function linkContactToDoc(req) {
                 _user.set('name', name);
                 _user.set('username', email);
                 _user.set('email', email);
-                _user.set('password', email);
+                // Fork change: contact users get a random password nobody knows.
+                _user.set('password', randomUnusablePassword());
                 if (phone) {
                   _user.set('phone', phone);
                 }

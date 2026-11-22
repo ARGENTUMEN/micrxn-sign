@@ -1,5 +1,8 @@
-import crypto from 'node:crypto';
-import { isPendingContactBookUser, sendContactBookSignupOtp } from './ContactBookSignupOtp.js';
+import { getAccount } from '../../micrxn/actors.js';
+
+// Fork change: password login is for registered accounts only. A signer
+// contact (a user without an account) can never obtain a session here; such
+// a session, if the password happened to match, is revoked immediately.
 export default async function loginUser(request) {
   const username = request.params.email;
   const password = request.params.password;
@@ -8,25 +11,19 @@ export default async function loginUser(request) {
     try {
       // Pass the username and password to logIn function
       const user = await Parse.User.logIn(username, password);
-      // console.log('user ', user);
-      if (user) {
-        const _user = user?.toJSON();
-        if (await isPendingContactBookUser(user)) {
-          await sendContactBookSignupOtp({ user });
-          return {
-            ..._user,
-            contactBookSignupPending: true,
-            sessionToken: user.getSessionToken(),
-          };
-        }
-        return {
-          ..._user,
-        };
-      } else {
+      if (!user) {
         throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'user not found.');
       }
+      if (!(await getAccount(user.id))) {
+        const sessions = new Parse.Query(Parse.Session);
+        sessions.equalTo('sessionToken', user.getSessionToken());
+        const session = await sessions.first({ useMasterKey: true });
+        if (session) await session.destroy({ useMasterKey: true });
+        throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Invalid username/password.');
+      }
+      return { ...user.toJSON() };
     } catch (err) {
-      console.log('err in login user', err);
+      console.log('err in login user', err?.code, err?.message);
       throw err;
     }
   } else {
