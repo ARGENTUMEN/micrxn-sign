@@ -11,6 +11,9 @@ import { sha256Hex } from './util.js';
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_SIGNATURE_BYTES = 512 * 1024;
+const MAX_SIGNATURE_WIDTH = 1600;
+const MAX_SIGNATURE_HEIGHT = 800;
+const MAX_SIGNATURE_PIXELS = 1000000;
 const DEFAULT_W = 150;
 const DEFAULT_H = 60;
 const SUPPORTED_WIDGET = 'signature';
@@ -29,6 +32,23 @@ export function decodeSignatureImage(value) {
     throw new ComposeError('Signature image size is out of range.');
   }
   if (!bytes.subarray(0, 8).equals(PNG_MAGIC)) throw new ComposeError('Signature image must be a PNG.');
+  // The header is read before anything decodes the image: a small file can
+  // declare an enormous bitmap. Only plain 8-bit, non-interlaced images of a
+  // signature-like size are accepted.
+  if (bytes.readUInt32BE(8) !== 13 || bytes.subarray(12, 16).toString('latin1') !== 'IHDR') {
+    throw new ComposeError('Signature image has no valid PNG header.');
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  const bitDepth = bytes[24];
+  const colorType = bytes[25];
+  const interlace = bytes[28];
+  if (width < 1 || height < 1 || width > MAX_SIGNATURE_WIDTH || height > MAX_SIGNATURE_HEIGHT || width * height > MAX_SIGNATURE_PIXELS) {
+    throw new ComposeError('Signature image dimensions are out of range.');
+  }
+  if (bitDepth !== 8 || ![0, 2, 3, 4, 6].includes(colorType) || interlace !== 0) {
+    throw new ComposeError('Signature image format is not supported.');
+  }
   return bytes;
 }
 
