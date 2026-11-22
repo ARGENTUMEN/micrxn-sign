@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { cloudServerUrl, serverAppId } from '../../Utils.js';
 import { isPendingContactBookUser } from './ContactBookSignupOtp.js';
+import { config } from '../../micrxn/config.js';
 const serverUrl = cloudServerUrl; //process.env.SERVER_URL;
 const APPID = serverAppId;
 const masterKEY = process.env.MASTER_KEY;
@@ -12,22 +13,8 @@ async function saveUser(userDetails) {
   const userRes = await userQuery.first({ useMasterKey: true });
 
   if (userRes) {
-    const url = `${serverUrl}/loginAs`;
-    const axiosRes = await axios({
-      method: 'POST',
-      url,
-      headers: {
-        'Content-Type': 'application/json;charset=utf-8',
-        'X-Parse-Application-Id': APPID,
-        'X-Parse-Master-Key': masterKEY,
-      },
-      params: {
-        userId: userRes.id,
-      },
-    });
-    const login = await axiosRes.data;
-    // console.log("login ", login);
-    return { id: login.objectId, sessionToken: login.sessionToken };
+    // Fork change: an existing user is never signed in without credentials.
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'This e-mail is already registered.');
   } else {
     const user = new Parse.User();
     user.set('username', userDetails.email);
@@ -46,6 +33,10 @@ async function saveUser(userDetails) {
   }
 }
 export default async function usersignup(request) {
+  // Fork change: self-service registration is closed unless explicitly enabled.
+  if (!config.allowPublicSignup()) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Registration is closed on this instance.');
+  }
   const userDetails = request.params.userDetails;
   const email = userDetails?.email?.toLowerCase()?.replace(/\s/g, '');
   let contactBookUser = request.user;

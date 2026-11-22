@@ -1,5 +1,7 @@
 import axios from 'axios';
 import { cloudServerUrl, serverAppId } from '../../Utils.js';
+import { config } from '../../micrxn/config.js';
+import { safeEqual } from '../../micrxn/util.js';
 const serverUrl = cloudServerUrl; //process.env.SERVER_URL;
 const APPID = serverAppId;
 const masterKEY = process.env.MASTER_KEY;
@@ -65,22 +67,8 @@ async function saveUser(userDetails) {
   const userRes = await userQuery.first({ useMasterKey: true });
 
   if (userRes) {
-    const url = `${serverUrl}/loginAs`;
-    const axiosRes = await axios({
-      method: 'POST',
-      url: url,
-      headers: {
-        'Content-Type': 'application/json;charset=utf-8',
-        'X-Parse-Application-Id': APPID,
-        'X-Parse-Master-Key': masterKEY,
-      },
-      params: {
-        userId: userRes.id,
-      },
-    });
-    const login = await axiosRes.data;
-    // console.log("login ", login);
-    return { id: login.objectId, sessionToken: login.sessionToken };
+    // Fork change: an existing user is never signed in without credentials.
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'This e-mail is already registered.');
   } else {
     const user = new Parse.User();
     user.set('username', userDetails.email?.toLowerCase()?.replace(/\s/g, ''));
@@ -96,8 +84,24 @@ async function saveUser(userDetails) {
     return { id: res.id, sessionToken: res.getSessionToken() };
   }
 }
+// Fork change: the first administrator can be created only by a caller that
+// presents MICRXN_BOOTSTRAP_SECRET; once an administrator exists this
+// function always refuses.
 export default async function AddAdmin(request) {
   const userDetails = request.params.userDetails;
+  const expected = config.bootstrapSecret();
+  const presented = request.params.bootstrapSecret || request.headers?.['x-micrxn-bootstrap'] || '';
+  if (!expected || expected.length < 16 || !safeEqual(presented, expected)) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Administrator bootstrap is not allowed.');
+  }
+  const adminQuery = new Parse.Query('contracts_Users');
+  adminQuery.equalTo('UserRole', 'contracts_Admin');
+  if (await adminQuery.first({ useMasterKey: true })) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'An administrator already exists.');
+  }
+  if (!userDetails?.email || !userDetails?.password || userDetails.role !== 'contracts_Admin') {
+    throw new Parse.Error(Parse.Error.INVALID_QUERY, 'Invalid administrator details.');
+  }
   const user = await saveUser(userDetails);
 
   try {
