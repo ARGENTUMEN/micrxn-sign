@@ -3,6 +3,7 @@ import { lazyWithRetry, hideUpgradeProgress } from "./utils";
 import { Routes, Route, BrowserRouter, Navigate } from "react-router";
 import { pdfjs } from "react-pdf";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import SourceCodeLink from "./components/SourceCodeLink";
 import Form from "./pages/Form";
 import Report from "./pages/Report";
 import Dashboard from "./pages/Dashboard";
@@ -67,6 +68,7 @@ function App() {
 
   return (
     <div className="bg-base-200">
+      <SourceCodeLink />
       {isloading ? (
         <AppLoader />
       ) : (
