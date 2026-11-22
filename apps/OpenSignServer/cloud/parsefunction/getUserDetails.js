@@ -1,8 +1,12 @@
+import { getAccount } from '../../micrxn/actors.js';
+
 // Fork change: account lookups need an authenticated session (this function
 // is reachable on the public listener; it used to answer by e-mail to anyone).
 async function getUserDetails(request) {
   const reqEmail = request.params.email;
   if (request.user || request.master) {
+    // a signer contact has no account and cannot probe for other accounts
+    if (!request.master && !(await getAccount(request.user.id))) return '';
     try {
       const userId = request.params.userId;
       const userQuery = new Parse.Query('contracts_Users');

@@ -1,4 +1,4 @@
-import { requireUser } from '../../micrxn/actors.js';
+import { getAccount, requireUser } from '../../micrxn/actors.js';
 
 async function getTenantByUserId(userId, contactId, excludeCounts = false) {
   try {
@@ -57,7 +57,17 @@ async function getTenantByUserId(userId, contactId, excludeCounts = false) {
 }
 // Fork change: an authenticated session is required.
 export default async function getTenant(request) {
-  await requireUser(request);
+  const user = await requireUser(request);
+  // Fork change: a signer contact gets nothing about any tenant (the signing
+  // page works without it); an account can read its own tenant only.
+  if (!(await getAccount(user.id))) return {};
+  if (request.params.userId && request.params.userId !== user.id) return {};
+  if (request.params.contactId) {
+    const own = new Parse.Query('contracts_Contactbook');
+    own.equalTo('objectId', request.params.contactId);
+    own.equalTo('CreatedBy', { __type: 'Pointer', className: '_User', objectId: user.id });
+    if (!(await own.first({ useMasterKey: true }))) return {};
+  }
   const userId = request.params.userId || '';
   const contactId = request.params.contactId || '';
   const excludeCounts = request.params.excludeCounts === true;
