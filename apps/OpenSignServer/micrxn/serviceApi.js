@@ -72,6 +72,11 @@ async function resolveOwner() {
 
 function parseCreateBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'invalid_body', 'A JSON object is required.');
+  // Unknown fields are refused: in particular there is no way to name a
+  // webhook or callback target in a request (it comes from the environment).
+  const known = ['title', 'note', 'pdfBase64', 'signers', 'expiresAt', 'expiresInDays', 'sendEmail'];
+  const unknown = Object.keys(body).filter(k => !known.includes(k));
+  if (unknown.length > 0) fail(400, 'unknown_field', `Unknown field: ${unknown[0].slice(0, 40)}`);
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   if (!title || title.length > 250) fail(400, 'invalid_title', 'title must be 1 to 250 characters.');
   const note = body.note === undefined ? '' : body.note;
@@ -88,6 +93,9 @@ function parseCreateBody(body) {
   }
   const seen = new Set();
   const signers = body.signers.map((s, index) => {
+    if (!s || typeof s !== 'object' || Object.keys(s).some(k => !['email', 'name', 'order', 'fields'].includes(k))) {
+      fail(400, 'unknown_field', `signers[${index}] has an unknown field.`);
+    }
     const email = normalizeEmail(s?.email);
     const name = typeof s?.name === 'string' ? s.name.trim() : '';
     if (!EMAIL.test(email) || email.length > 254) fail(400, 'invalid_signers', `signers[${index}].email is invalid.`);
