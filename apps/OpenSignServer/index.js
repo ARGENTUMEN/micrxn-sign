@@ -282,6 +282,14 @@ if (!process.env.TESTING) {
       MASTER_KEY: process.env.MASTER_KEY,
     };
     exec(migrate, { env: migrateEnv }, (error, stdout, stderr) => {
+      // Fork addition: upstream migrations may set their own permissions; the
+      // declared ones are enforced again as soon as they are done.
+      ensureSchemas()
+        .then(() => console.log('micrxn schemas enforced after migrations'))
+        .catch(err => {
+          console.error('micrxn schema enforcement failed:', err?.message);
+          process.exit(1);
+        });
       if (error) {
         console.error(`Error: ${error.message}`);
         return;

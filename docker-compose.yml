@@ -16,11 +16,22 @@ services:
       - PUBLIC_URL=${HOST_URL:-https://localhost:3001}
     networks:
       - app-network
+  # Fork change: the database requires authentication, publishes no port and
+  # the server connects as a user that can only read and write its own
+  # database. Set MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD and a MONGODB_URI of
+  # the form mongodb://micrxn_sign_app:<MONGO_APP_PASSWORD>@mongo:27017/OpenSignDB?authSource=OpenSignDB
+  # in .env.prod.
   mongo:
-    image: mongo:latest
+    image: mongo:8.0
     container_name: mongo-container
+    env_file: .env.prod
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}
+      - MONGO_INITDB_DATABASE=OpenSignDB
     volumes:
       - data-volume:/data/db
+      - ./apps/mongo/init-app-user.js:/docker-entrypoint-initdb.d/init-app-user.js:ro
     networks:
       - app-network
   client:
