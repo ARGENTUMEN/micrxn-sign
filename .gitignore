@@ -29,3 +29,7 @@ apps/OpenSignServer/files/files/*
 # macOS resource forks
 ._*
 .DS_Store
+
+# deployment secrets
+server.env
+/.env

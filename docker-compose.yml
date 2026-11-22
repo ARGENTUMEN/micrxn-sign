@@ -1,70 +1,88 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# MICRXN Sign fork: this file builds and runs THIS repository's code.
+#
+# Variables (put them in a file named .env next to this one, or export them):
+#   MICRXN_SIGN_COMMIT            commit the images are built from (git rev-parse HEAD)
+#   MICRXN_SIGN_SERVER_IMAGE      optional image name; default micrxn-sign-server:<commit>
+#   MICRXN_SIGN_CLIENT_IMAGE      optional image name; default micrxn-sign-client:<commit>
+#   HOST_URL                      public address served by the proxy, e.g. https://sign.example.org
+#   MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD
+# The server reads its own settings from server.env (see MICRXN-SIGN.md for
+# the names). Each container receives only what it needs: the database gets
+# its two passwords, the client two public values, the proxy its address.
+# Only the proxy publishes ports. The server's INTERNAL listener (8080) is
+# reachable on the private network only.
 services:
   server:
-    image: opensign/opensignserver:main
-    container_name: OpenSignServer-container
+    image: ${MICRXN_SIGN_SERVER_IMAGE:-micrxn-sign-server}:${MICRXN_SIGN_COMMIT:?set MICRXN_SIGN_COMMIT}
+    build:
+      context: .
+      dockerfile: apps/OpenSignServer/Dockerhubfile
+      args:
+        MICRXN_SIGN_COMMIT: ${MICRXN_SIGN_COMMIT}
     volumes:
       - opensign-files:/usr/src/app/files
-    # Fork change: no server port is published. Browsers reach the PUBLIC
-    # listener (8081) through the reverse proxy; the INTERNAL listener (8080)
-    # is for the backend on the private network only.
     depends_on:
       - mongo
-    env_file: .env.prod
+    env_file: server.env
     environment:
       - NODE_ENV=production
-      - SERVER_URL=${HOST_URL:-https://localhost:3001}/api/app
-      - PUBLIC_URL=${HOST_URL:-https://localhost:3001}
+      - USE_LOCAL=true
+      - SERVER_URL=${HOST_URL:?set HOST_URL}/api/app
+      - PUBLIC_URL=${HOST_URL}
+      - MICRXN_PUBLIC_APP_URL=${HOST_URL}
+      - MONGODB_URI=mongodb://micrxn_sign_app:${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD}@mongo:27017/OpenSignDB?authSource=OpenSignDB
     networks:
       - app-network
-  # Fork change: the database requires authentication, publishes no port and
-  # the server connects as a user that can only read and write its own
-  # database. Set MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD and a MONGODB_URI of
-  # the form mongodb://micrxn_sign_app:<MONGO_APP_PASSWORD>@mongo:27017/OpenSignDB?authSource=OpenSignDB
-  # in .env.prod.
+  # The database requires authentication and publishes no port; the server
+  # connects as a user that can only read and write its own database.
   mongo:
-    image: mongo:8.0
-    container_name: mongo-container
-    env_file: .env.prod
+    image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
     environment:
       - MONGO_INITDB_ROOT_USERNAME=root
       - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}
       - MONGO_INITDB_DATABASE=OpenSignDB
+      - MONGO_APP_PASSWORD=${MONGO_APP_PASSWORD}
     volumes:
       - data-volume:/data/db
       - ./apps/mongo/init-app-user.js:/docker-entrypoint-initdb.d/init-app-user.js:ro
     networks:
       - app-network
   client:
-    image: opensign/opensign:main
-    container_name: OpenSign-container
+    image: ${MICRXN_SIGN_CLIENT_IMAGE:-micrxn-sign-client}:${MICRXN_SIGN_COMMIT}
+    build:
+      context: .
+      dockerfile: apps/OpenSign/Dockerhubfile
+      args:
+        MICRXN_SIGN_COMMIT: ${MICRXN_SIGN_COMMIT}
     depends_on:
       - server
-    env_file: .env.prod  
+    environment:
+      - NODE_ENV=production
+      - REACT_APP_APPID=${APP_ID:-opensign}
+      - REACT_APP_SOURCE_CODE_URL=${MICRXN_SOURCE_CODE_URL:-https://github.com/ARGENTUMEN/micrxn-sign}
     networks:
       - app-network
   caddy:
-    image: caddy:latest
-    container_name: caddy-container
+    image: caddy:2.11.9@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     ports:
-      - "3001:3001"
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
       - app-network
     environment:
-      - HOST_URL=${HOST_URL:-localhost:3001}
+      - HOST_URL=${HOST_URL}
 networks:
   app-network:
     driver: bridge
 
 volumes:
   data-volume:
-  web-root:
   caddy_data:
   caddy_config:
   opensign-files:
