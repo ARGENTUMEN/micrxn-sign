@@ -24,7 +24,8 @@ ENV GENERATE_SOURCEMAP=false
 # build
 # Fork change: the JS heap is capped so the build fits a 4 GB memory limit.
 ARG BUILD_HEAP_MB=3072
-RUN npm run version && NODE_OPTIONS="--max-old-space-size=${BUILD_HEAP_MB}" npx vite build
+# Fork change: the build no longer calls api.github.com to stamp a version.
+RUN NODE_OPTIONS="--max-old-space-size=${BUILD_HEAP_MB}" npx vite build
 
 # Inject env.js loader into index.html
 RUN sed -i '/<head>/a\<script src="/env.js"></script>' build/index.html
