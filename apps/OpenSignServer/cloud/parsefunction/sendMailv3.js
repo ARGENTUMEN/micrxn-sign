@@ -3,6 +3,8 @@ import Mailgun from 'mailgun.js';
 import { smtpenable, smtpsecure, normalizeMailSubject, updateMailCount } from '../../Utils.js';
 import { renderComplaintFooter, resolveBrandContext } from '../../utils/brandContext.js';
 import { createTransport } from 'nodemailer';
+import { requireAccount } from '../../micrxn/actors.js';
+import { normalizeEmail, pointer } from '../../micrxn/util.js';
 async function sendMailProvider(req) {
   const brand = resolveBrandContext({});
   const extUserId = req.params?.extUserId || '';
@@ -89,7 +91,42 @@ async function sendMailProvider(req) {
   }
 }
 
+const addressList = value =>
+  (Array.isArray(value) ? value : String(value || '').split(','))
+    .map(normalizeEmail)
+    .filter(Boolean);
+
+// Fork change: mail is sent only for a registered account, and only to
+// people who are signers of a document that account owns (or to itself).
+async function assertAllowedRecipients(req) {
+  const { user, account } = await requireAccount(req);
+  const recipients = [
+    ...addressList(req.params.recipient),
+    ...addressList(req.params.cc),
+    ...addressList(req.params.bcc),
+  ];
+  if (addressList(req.params.recipient).length === 0 || recipients.length > 50) {
+    throw new Parse.Error(Parse.Error.INVALID_QUERY, 'Invalid recipients.');
+  }
+  const own = normalizeEmail(account.get('Email'));
+  for (const email of new Set(recipients)) {
+    if (email === own) continue;
+    const contacts = new Parse.Query('contracts_Contactbook');
+    contacts.equalTo('Email', email);
+    contacts.equalTo('CreatedBy', pointer('_User', user.id));
+    const docs = new Parse.Query('contracts_Document');
+    docs.equalTo('CreatedBy', pointer('_User', user.id));
+    docs.matchesQuery('Signers', contacts);
+    if (req.params.docId) docs.equalTo('objectId', req.params.docId);
+    if (!(await docs.first({ useMasterKey: true }))) {
+      throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Recipient is not a party of one of your documents.');
+    }
+  }
+  req.params.extUserId = account.id;
+}
+
 async function sendmailv3(req) {
+  await assertAllowedRecipients(req);
   const nonCustomMail = await sendMailProvider(req);
   return nonCustomMail;
 }
