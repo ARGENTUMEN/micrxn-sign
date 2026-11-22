@@ -6,6 +6,8 @@
 // manual database surgery; resetting gives a deterministic, safe end state
 // on the very next start and the log line keeps the incident visible. If the
 // reset itself fails, the process exits.
+import { MongoClient } from 'mongodb';
+
 const LOCKED = { find: {}, get: {}, count: {}, create: {}, update: {}, delete: {}, addField: {} };
 
 // Classes owned by the fork: master key only.
@@ -66,4 +68,21 @@ export async function ensureSchemas() {
     }
   }
   return report;
+}
+
+// Uniqueness that must hold even with several server processes is enforced
+// by MongoDB itself, not only by in-process locks.
+const UNIQUE = { micrxn_Idempotency: 'KeyHash', micrxn_Event: 'EventId', micrxn_SignLink: 'TokenHash', micrxn_Otp: 'Key' };
+export async function ensureUniqueIndexes() {
+  const uri = process.env.DATABASE_URI || process.env.MONGODB_URI;
+  const client = new MongoClient(uri);
+  try {
+    await client.connect();
+    const db = client.db();
+    for (const [collection, field] of Object.entries(UNIQUE)) {
+      await db.collection(collection).createIndex({ [field]: 1 }, { unique: true, name: `micrxn_unique_${field}` });
+    }
+  } finally {
+    await client.close();
+  }
 }

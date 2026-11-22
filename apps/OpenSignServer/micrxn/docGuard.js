@@ -19,6 +19,8 @@ const SERVER_ONLY = [
   'DeclinedByContactId',
   'DeclineReason',
   'MicrxnService',
+  'MicrxnRoster',
+  'MicrxnIdempotencyKeyHash',
   'MicrxnExpiredNotified',
 ];
 // Frozen for everyone but the server once signing has started or ended.
@@ -76,6 +78,7 @@ export async function guardDocumentSave(request) {
   // Sealing: the first time a document is saved with a stored file, the
   // server hashes those bytes itself. From then on neither the hash nor the
   // file the document points at can change, not even with the master key.
+  if (original && object.dirty('MicrxnRoster')) throw forbidden('The signer roster is immutable.');
   const sealed = original?.get('OriginalSha256');
   if (sealed) {
     if (object.get('OriginalSha256') !== sealed) throw forbidden('The original hash is immutable.');

@@ -43,7 +43,10 @@ export async function emitEvent({ docId, type, subject = '', signerEmail }) {
       await row.save(null, { useMasterKey: true });
     });
   } catch (err) {
-    console.log('micrxn event could not be recorded:', type, err?.message);
+    // another process recorded the same state change first: nothing to do
+    if (err?.code !== Parse.Error.DUPLICATE_VALUE) {
+      console.error('micrxn event enqueue failed (the start-up reconciliation will retry):', type, docId, err?.message);
+    }
   }
   setImmediate(() => dispatchDue().catch(() => {}));
   return eventId;

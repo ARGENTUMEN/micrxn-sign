@@ -19,7 +19,7 @@ import { SSOAuth } from './auth/authadapter.js';
 import runDbMigrations from './migrationdb/index.js';
 import { fileGuard } from './micrxn/files.js';
 import { config as micrxnConfig } from './micrxn/config.js';
-import { ensureSchemas } from './micrxn/schema.js';
+import { ensureSchemas, ensureUniqueIndexes } from './micrxn/schema.js';
 import { startEventWorker } from './micrxn/events.js';
 import { createServiceRouter } from './micrxn/serviceApi.js';
 import { versionInfo } from './micrxn/version.js';
@@ -261,6 +261,7 @@ if (!process.env.TESTING) {
     // Fork change: the fork's own classes must be locked to the master key
     // before the server is of any use; a failure here stops the process.
     ensureSchemas()
+      .then(() => ensureUniqueIndexes())
       .then(() => {
         console.log('micrxn schemas ready');
         startEventWorker();

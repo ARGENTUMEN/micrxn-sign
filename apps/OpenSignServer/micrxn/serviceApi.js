@@ -10,7 +10,7 @@ import { ComposeError, assertComposable, assertWidgetsFit, inspectPdf } from './
 import { ensureContact } from './contacts.js';
 import { emitEvent } from './events.js';
 import { readStoredFile, storeFile } from './files.js';
-import { createSignLink, signLinksForDocument, signingUrl } from './links.js';
+import { createSignLink, signLinksForDocument } from './links.js';
 import { buildSnapshot, loadDocument } from './status.js';
 import { destroySignerSessions, isExpired } from './actors.js';
 import { normalizeEmail, pointer, safeEqual, sha256Hex, stableStringify, withLock } from './util.js';
@@ -174,83 +174,126 @@ async function describe(docId, extra = {}) {
   return { ...snapshot, ...extra };
 }
 
+const findIdempotencyRow = keyHash => {
+  const find = new Parse.Query('micrxn_Idempotency');
+  find.equalTo('KeyHash', keyHash);
+  return find.first({ useMasterKey: true });
+};
+
 async function createDocument(req, res) {
   const key = req.headers['idempotency-key'];
   if (typeof key !== 'string' || !/^[\x21-\x7e]{8,200}$/.test(key)) {
     fail(400, 'idempotency_key_required', 'Idempotency-Key header (8 to 200 visible ASCII characters) is required.');
   }
-  const input = parseCreateBody(req.body);
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) fail(400, 'invalid_body', 'A JSON object is required.');
   const bodySha256 = sha256Hex(stableStringify(req.body));
   const keyHash = sha256Hex(key);
+  const replay = async row => {
+    if (row.get('BodySha256') !== bodySha256) {
+      fail(409, 'idempotency_key_reuse', 'This Idempotency-Key was already used with a different request body.');
+    }
+    return res.status(200).json(await describe(row.get('DocId'), { idempotentReplay: true }));
+  };
   await withLock(`idem:${keyHash}`, async () => {
-    const find = new Parse.Query('micrxn_Idempotency');
-    find.equalTo('KeyHash', keyHash);
-    let row = await find.first({ useMasterKey: true });
-    if (row && row.get('State') !== 'done') {
-      // a previous attempt died before finishing: start over with this key
-      await row.destroy({ useMasterKey: true });
-      row = null;
+    // A finished request is replayed before anything time-dependent is
+    // validated again (an `expiresAt` that has passed since must not turn a
+    // replay into an error).
+    let row = await findIdempotencyRow(keyHash);
+    if (row?.get('State') === 'done') return replay(row);
+    const input = parseCreateBody(req.body);
+    if (row && row.get('BodySha256') !== bodySha256) {
+      fail(409, 'idempotency_key_reuse', 'This Idempotency-Key was already used with a different request body.');
     }
-    if (row) {
-      if (row.get('BodySha256') !== bodySha256) {
-        fail(409, 'idempotency_key_reuse', 'This Idempotency-Key was already used with a different request body.');
+    if (!row) {
+      row = new Parse.Object('micrxn_Idempotency');
+      row.set('KeyHash', keyHash);
+      row.set('BodySha256', bodySha256);
+      row.set('State', 'pending');
+      row.setACL(new Parse.ACL());
+      try {
+        await row.save(null, { useMasterKey: true });
+      } catch (err) {
+        if (err?.code !== Parse.Error.DUPLICATE_VALUE) throw err;
+        // The unique index says another process owns this key right now.
+        for (let i = 0; i < 40; i++) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+          const other = await findIdempotencyRow(keyHash);
+          if (other?.get('State') === 'done') return replay(other);
+        }
+        fail(409, 'idempotency_in_progress', 'A request with this Idempotency-Key is still being processed.');
       }
-      return res.status(200).json(await describe(row.get('DocId'), { idempotentReplay: true }));
     }
-    const pages = await inspectPdf(input.pdf);
-    const owner = await resolveOwner();
-    const ownerUserId = owner.get('UserId').id;
-    const tenantId = owner.get('TenantId')?.id;
-    const contacts = [];
-    for (const s of input.signers) contacts.push(await ensureContact({ ownerUserId, tenantId, email: s.email, name: s.name }));
-    const placeholders = buildPlaceholders(input.signers, contacts);
-    assertComposable(placeholders);
-    assertWidgetsFit(placeholders, pages);
-
-    row = new Parse.Object('micrxn_Idempotency');
-    row.set('KeyHash', keyHash);
-    row.set('BodySha256', bodySha256);
-    row.set('State', 'pending');
-    row.setACL(new Parse.ACL());
-    await row.save(null, { useMasterKey: true });
-
-    const originalSha256 = sha256Hex(input.pdf);
-    const url = await storeFile('original.pdf', input.pdf);
-    const doc = new Parse.Object('contracts_Document');
-    doc.set('Name', input.title);
-    if (input.note) doc.set('Note', input.note);
-    doc.set('URL', url);
-    doc.set('SignedUrl', url);
-    doc.set('OriginalSha256', originalSha256);
-    doc.set('ExtUserPtr', pointer('contracts_Users', owner.id));
-    doc.set('CreatedBy', pointer('_User', ownerUserId));
-    doc.set('Signers', contacts.map(c => pointer('contracts_Contactbook', c.id)));
-    doc.set('Placeholders', placeholders);
-    doc.set('SentToOthers', true);
-    doc.set('SendinOrder', true);
-    doc.set('SendInOrderStrict', true);
-    doc.set('IsEnableOTP', true);
-    doc.set('IsTourEnabled', false);
-    doc.set('AllowModifications', false);
-    doc.set('AutomaticReminders', false);
-    doc.set('NotifyOnSignatures', false);
-    doc.set('IsSendMail', input.sendEmail);
-    doc.set('TimeToCompleteDays', Math.max(1, Math.ceil((input.expiresAt.getTime() - Date.now()) / 86400000)));
-    doc.set('ExpiryDate', input.expiresAt);
-    doc.set('MicrxnService', true);
-    doc.set('DocSentAt', new Date());
-    doc.set('OriginIp', 'service-api');
-    const saved = await doc.save(null, { useMasterKey: true });
-    const links = [];
-    for (let i = 0; i < contacts.length; i++) {
-      links.push(await createSignLink({ docId: saved.id, contactId: contacts[i].id, email: input.signers[i].email, expiresAt: input.expiresAt }));
+    // A previous attempt with this key may have died after the document was
+    // saved: resume from that document instead of creating a second one.
+    const orphan = new Parse.Query('contracts_Document');
+    orphan.equalTo('MicrxnIdempotencyKeyHash', keyHash);
+    let saved = await orphan.first({ useMasterKey: true });
+    let roster;
+    if (saved) {
+      roster = saved.get('MicrxnRoster') || [];
+    } else {
+      const pages = await inspectPdf(input.pdf);
+      const owner = await resolveOwner();
+      const ownerUserId = owner.get('UserId').id;
+      const tenantId = owner.get('TenantId')?.id;
+      const contacts = [];
+      for (const s of input.signers) contacts.push(await ensureContact({ ownerUserId, tenantId, email: s.email, name: s.name }));
+      const placeholders = buildPlaceholders(input.signers, contacts);
+      assertComposable(placeholders);
+      assertWidgetsFit(placeholders, pages);
+      // who signs, as stated in this request: frozen on the document
+      roster = input.signers.map((s, i) => ({ contactId: contacts[i].id, email: s.email, name: s.name, order: i + 1 }));
+      const url = await storeFile('original.pdf', input.pdf);
+      const doc = new Parse.Object('contracts_Document');
+      doc.set('Name', input.title);
+      if (input.note) doc.set('Note', input.note);
+      doc.set('URL', url);
+      doc.set('SignedUrl', url);
+      doc.set('OriginalSha256', sha256Hex(input.pdf));
+      doc.set('ExtUserPtr', pointer('contracts_Users', owner.id));
+      doc.set('CreatedBy', pointer('_User', ownerUserId));
+      doc.set('Signers', contacts.map(c => pointer('contracts_Contactbook', c.id)));
+      doc.set('Placeholders', placeholders);
+      doc.set('MicrxnRoster', roster);
+      doc.set('MicrxnIdempotencyKeyHash', keyHash);
+      doc.set('SentToOthers', true);
+      doc.set('SendinOrder', true);
+      doc.set('SendInOrderStrict', true);
+      doc.set('IsEnableOTP', true);
+      doc.set('IsTourEnabled', false);
+      doc.set('AllowModifications', false);
+      doc.set('AutomaticReminders', false);
+      doc.set('NotifyOnSignatures', false);
+      doc.set('IsSendMail', input.sendEmail);
+      doc.set('TimeToCompleteDays', Math.max(1, Math.ceil((input.expiresAt.getTime() - Date.now()) / 86400000)));
+      doc.set('ExpiryDate', input.expiresAt);
+      doc.set('MicrxnService', true);
+      doc.set('DocSentAt', new Date());
+      doc.set('OriginIp', 'service-api');
+      // The access list is part of the very first save: the owner reads and
+      // writes, each signer reads, nobody else does anything.
+      const acl = new Parse.ACL();
+      acl.setPublicReadAccess(false);
+      acl.setPublicWriteAccess(false);
+      acl.setReadAccess(ownerUserId, true);
+      acl.setWriteAccess(ownerUserId, true);
+      for (const c of contacts) acl.setReadAccess(c.get('UserId').id, true);
+      doc.setACL(acl);
+      saved = await doc.save(null, { useMasterKey: true });
+    }
+    const existing = new Set((await signLinksForDocument(saved.id)).map(l => l.contactId));
+    for (const r of roster) {
+      if (!existing.has(r.contactId)) {
+        await createSignLink({ docId: saved.id, contactId: r.contactId, email: r.email, expiresAt: saved.get('ExpiryDate') });
+      }
     }
     row.set('DocId', saved.id);
     row.set('State', 'done');
     await row.save(null, { useMasterKey: true });
     await emitEvent({ docId: saved.id, type: 'document.sent' });
-    if (input.sendEmail) {
-      sendSigningInvitation({ docId: saved.id, contactId: contacts[0].id, url: signingUrl(links[0]) }).catch(() => {});
+    if (input.sendEmail && roster[0]) {
+      const first = (await signLinksForDocument(saved.id)).find(l => l.contactId === roster[0].contactId);
+      if (first) sendSigningInvitation({ docId: saved.id, contactId: roster[0].contactId, url: first.url }).catch(() => {});
     }
     return res.status(201).json(await describe(saved.id, { idempotentReplay: false }));
   });

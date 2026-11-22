@@ -13,7 +13,9 @@ export function buildSnapshot(doc) {
   const revoked = declined && doc.DeclineKind === 'REVOKED';
   const signers = participantPlaceholders(doc.Placeholders).map((p, index) => {
     const contactId = placeholderSignerId(p);
-    const contact = signersById.get(contactId) || {};
+    // identity as frozen at creation when available; the contact row is mutable
+    const frozen = (Array.isArray(doc.MicrxnRoster) ? doc.MicrxnRoster : []).find(r => r.contactId === contactId);
+    const contact = frozen ? { Email: frozen.email, Name: frozen.name } : signersById.get(contactId) || {};
     const entry = trail.find(a => a?.UserPtr?.objectId === contactId) || {};
     const signedAt = entry.Activity === 'Signed' ? isoMs(entry.SignedOn) : null;
     const viewedAt = isoMs(entry.ViewedOn);
