@@ -35,6 +35,8 @@ function GuestLogin() {
   const [documentId, setDocumentId] = useState(id);
   const [contactId, setContactId] = useState(contactBookId);
   const [sendmail, setSendmail] = useState();
+  // Fork addition: opaque signing-link token issued by the server.
+  const [linkToken, setLinkToken] = useState("");
   const [contact, setContact] = useState({
     name: "",
     phone: "",
@@ -93,7 +95,24 @@ function GuestLogin() {
     localStorage.setItem("baseUrl", newServer);
     localStorage.setItem("parseAppId", parseId);
     //this condition is used decode base64 to string and get userEmail,documentId, contactBoookId data.
-    if (!id) {
+    if (!id && /^msl_[A-Za-z0-9_-]{20,}$/.test(base64url || "")) {
+      // Fork addition: the link carries an unguessable token; the server
+      // resolves it to the document and the signer it was issued for.
+      try {
+        const link = await Parse.Cloud.run("resolvesignlink", {
+          token: base64url
+        });
+        setLinkToken(base64url);
+        setDocumentId(link.docId);
+        setContact((prev) => ({ ...prev, email: link.email }));
+        setEmail(link.email);
+        setContactId(link.contactId);
+        await navigateToDoc(link.docId, link.contactId);
+      } catch (err) {
+        console.log("Err in resolve signing link", err);
+        setIsLoading({ isLoad: false });
+      }
+    } else if (!id) {
       //`atob` function is used to decode base64
       const decodebase64 = atob(base64url);
       //split url in array from '/'
@@ -137,6 +156,7 @@ function GuestLogin() {
       const params = {
         email: email?.toLowerCase()?.replace(/\s/g, "")?.toString(),
         docId: documentId,
+        ...(linkToken ? { token: linkToken } : {})
       };
       const Otp = await Parse.Cloud.run("SendOTPMailV1", params);
       if (Otp) {
@@ -171,7 +191,9 @@ function GuestLogin() {
         };
         let body = {
           email: email?.toLowerCase()?.replace(/\s/g, ""),
-          otp: OTP
+          otp: OTP,
+          docId: documentId,
+          ...(linkToken ? { token: linkToken } : {})
         };
         let user = await axios.post(url, body, { headers: headers });
         if (user.data.result === "Invalid Otp") {
@@ -283,7 +305,7 @@ function GuestLogin() {
                   onInput={(e) => e.target.setCustomValidity("")}
                   required
                   type="tel"
-                  pattern="[0-9]{4}"
+                  pattern="[0-9]{6}"
                   className="w-full op-input op-input-bordered op-input-sm focus:outline-none hover:border-base-content text-xs"
                   placeholder={t("otp-placeholder")}
                   value={OTP}
