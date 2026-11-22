@@ -59,7 +59,6 @@ import {
 } from './parsefunction/ContactBookSignupOtp.js';
 import addUser from './parsefunction/addUser.js';
 import filterDocs from './parsefunction/filterDocs.js';
-import sendDeleteUserMail from './parsefunction/sendDeleteUserMail.js';
 import resetPassword from './parsefunction/resetPassword.js';
 import saveSignature from './parsefunction/saveSignature.js';
 import manageSign from './parsefunction/manageSign.js';
@@ -135,7 +134,6 @@ Parse.Cloud.define('sendcontactbookotp', sendContactBookSignupOtp);
 Parse.Cloud.define('verifycontactbookotp', verifyContactBookSignupOtp);
 Parse.Cloud.define('adduser', addUser);
 Parse.Cloud.define('filterdocs', filterDocs);
-Parse.Cloud.define('senddeleterequest', sendDeleteUserMail);
 Parse.Cloud.define('resetpassword', resetPassword);
 Parse.Cloud.define('savesignature', saveSignature);
 Parse.Cloud.define('managesign', manageSign);
