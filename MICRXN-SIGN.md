@@ -102,6 +102,90 @@ Client (`apps/OpenSign`):
 New code lives in `apps/OpenSignServer/micrxn/`; the test suite in
 `micrxn-sign/tests/`.
 
+## Changes after the first published revision (40af768)
+
+Security:
+
+- Public listener: request bodies are capped before parsing (16 KB; 1 MB for
+  `signPdf`), the `Authorization` header is refused (Parse Server accepts the
+  master key as HTTP Basic credentials), file routes are exactly
+  `<application id>/<file name>`, and `POST /logout` is allowlisted. The
+  client no longer uploads the PDF it composed.
+- The address used for rate limiting and for the audit trail is the TCP peer.
+  `X-Forwarded-For` is read only when the peer is listed in
+  `MICRXN_TRUSTED_PROXIES` (addresses or IPv4 CIDR ranges), from the right,
+  skipping trusted hops. With the bundled proxy in front of the server, list
+  the proxy's address there; with a second proxy in front of that one, also
+  configure Caddy's `trusted_proxies`. Without this setting all signers
+  behind one proxy share one rate-limit budget.
+- Signer sessions: at most one hour (`MICRXN_SESSION_LENGTH_SECONDS`,
+  300-3600; applies to every session), bound to the document they were
+  issued for, destroyed after signing or declining and when the document is
+  completed, revoked or expires.
+- Signature images: PNG header checked before decoding (at most 1600x800 and
+  one million pixels, 8-bit, not interlaced).
+- One-time codes: asking for a new code does not reset the count of wrong
+  guesses.
+- `gettenant` / `getUserDetails` give a signer session nothing; a declined,
+  revoked or expired document only tells a signer that it is closed.
+- Service documents are saved with their access list; the signer roster
+  (name, e-mail, order) is frozen on the document and reported by the
+  snapshot; MongoDB unique indexes back idempotency keys, event ids, link
+  tokens and code keys.
+- Completion is a single write (certificate included). Missing webhook
+  events are reconciled at start; a delivery that exhausts its attempts is
+  logged (`micrxn webhook gave up ...`) and marked.
+- Every class has declared class-level permissions or is closed to client
+  sessions; REST sign-up is closed; permissions and indexes are applied
+  before the listeners open.
+- The server refuses to start with `MICRXN_WEBHOOK_URL` set and a
+  `MICRXN_WEBHOOK_SECRET` shorter than 32 characters.
+- Service API: the bearer token is checked before any body is read; bodies
+  are capped (40 MB for create, 16 KB otherwise, `413 body_too_large`); no
+  CORS allowance.
+- Shipped `Caddyfile`: security headers (CSP, `frame-ancestors 'none'`,
+  `nosniff`, `Referrer-Policy: no-referrer`, HSTS), body caps, upstreams
+  overridable with `MICRXN_SERVER_UPSTREAM` / `MICRXN_CLIENT_UPSTREAM`.
+- Shipped `docker-compose.yml`: builds this repository's images (tagged with
+  `MICRXN_SIGN_COMMIT`), proxy and database pinned by digest, each container
+  gets only its own variables (`server.env` for the server; see
+  `server.env.example`).
+
+Webhook receivers: verify the signature, reject a delivery whose `t` is more
+than 5 minutes from your clock, and de-duplicate on `eventId`. The body is a
+hint; read the status snapshot.
+
+The file token is still carried in file URLs (the PDF viewer and the
+download page load files by URL). It lives 120 s by default, is bound to one
+file, and the proxy sends `Referrer-Policy: no-referrer`.
+
+Databases that existed before this fork: run
+`micrxn-sign/tools/reset-contact-passwords.mjs` once (upstream created signer
+contacts with their e-mail as password).
+
+Functions that stay callable without a session on the INTERNAL listener, by
+design of the upstream login page: `checkadminexist`, `getlogobydomain`.
+`updatetourstatus` needs a session and writes the caller's own record.
+
+Licensing notes:
+
+- Files added by the fork carry `SPDX-License-Identifier: AGPL-3.0-only`
+  (the root `LICENSE` is version 3 of the AGPL; upstream does not state "or
+  any later version" for the project).
+- `apps/OpenSignServer/package.json` still declares `"license": "MIT"`. That
+  is an upstream inconsistency with the root `LICENSE` and with the root
+  `package.json` (`AGPL-3.0`); it is left unchanged and recorded here. The
+  code is distributed under the AGPL as the root `LICENSE` says.
+- The built client serves the licence texts of bundled third-party assets
+  under `/vendor/`: Liberation Sans (SIL OFL 1.1), pdf.js (Apache-2.0),
+  Bootstrap (MIT).
+- The admin client still contains calls to endpoints removed with
+  `customRoute` (`/docxtopdf` in `pages/Form.jsx`, `/decryptpdf` in
+  `constant/Utils.js`, `/deleteuser` and the delete-account dialog in
+  `pages/UserList.jsx`, `pages/UserProfile.jsx`,
+  `primitives/DeleteUserModal.jsx`). They fail with 404; nothing in the
+  signing flow uses them.
+
 ## Service API
 
 Base path `/micrxn/v1` on the server's INTERNAL listener (it is not
@@ -181,13 +265,17 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_OTP_TTL_SECONDS`, `MICRXN_OTP_MAX_ATTEMPTS`, `MICRXN_OTP_LOCK_SECONDS`,
 `MICRXN_OTP_MAX_ISSUES_PER_WINDOW`, `MICRXN_FILE_TOKEN_TTL_SECONDS`,
 `MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_PUBLIC_PORT`,
-`MICRXN_PUBLIC_RATE_LIMIT`, `MICRXN_PUBLIC_RATE_WINDOW_SECONDS`, `MICRXN_SIGN_COMMIT` (set by
+`MICRXN_PUBLIC_RATE_LIMIT`, `MICRXN_PUBLIC_RATE_WINDOW_SECONDS`,
+`MICRXN_TRUSTED_PROXIES`, `MICRXN_SESSION_LENGTH_SECONDS`,
+`MICRXN_WEBHOOK_BACKOFF_SECONDS`, `MICRXN_SIGN_COMMIT` (set by
 the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
 `REACT_APP_PRODUCT_NAME` (client).
 
 Build: `docker build --build-arg MICRXN_SIGN_COMMIT=$(git rev-parse HEAD) -f apps/OpenSignServer/Dockerhubfile .`
 (and the same with `apps/OpenSign/Dockerhubfile`).
-Compose: `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`.
+Compose: `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MICRXN_SIGN_COMMIT`,
+`MICRXN_SIGN_SERVER_IMAGE`, `MICRXN_SIGN_CLIENT_IMAGE`, `HOST_URL`; proxy:
+`MICRXN_SERVER_UPSTREAM`, `MICRXN_CLIENT_UPSTREAM`.
 
 Unknown fields in the create body are rejected (`400 unknown_field`); the
 webhook target is taken from the environment only. Signing links expire
