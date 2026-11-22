@@ -1,14 +1,6 @@
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
-import axios from 'axios';
 import { PDFDocument } from 'pdf-lib';
-import {
-  cloudServerUrl,
-  replaceMailVaribles,
-  saveFileUsage,
-  getSecureUrl,
-  serverAppId,
-} from '../../../Utils.js';
+import { replaceMailVaribles, saveFileUsage } from '../../../Utils.js';
 import {
   escapeHtml,
   renderDocumentEmail,
@@ -20,7 +12,7 @@ import { pdflibAddPlaceholder } from '@signpdf/placeholder-pdf-lib';
 import { Placeholder } from './Placeholder.js';
 import { SignPdf } from '@signpdf/signpdf';
 import { P12Signer } from '@signpdf/signer-p12';
-import { buildDownloadFilename, parseUploadFile } from '../../../utils/fileUtils.js';
+import { buildDownloadFilename } from '../../../utils/fileUtils.js';
 import sendMailWithAttachment from '../sendMailWithAttachment.js';
 import sendSystemMail from '../sendSystemMail.js';
 import {
@@ -29,32 +21,26 @@ import {
   findPendingPriorSigner,
   isCompletionRelevant,
 } from '../../../utils/workflowUtils.js';
+// --- MICRXN Sign fork ---
+import { findSignerForUser, hasSigned, isExpired, placeholderSignerId } from '../../../micrxn/actors.js';
+import {
+  ComposeError,
+  assertComposable,
+  composeDocument,
+  decodeSignatureImage,
+  loadSealedOriginal,
+  loadSignerInputs,
+  saveSignerInput,
+} from '../../../micrxn/compose.js';
+import { emitEvent } from '../../../micrxn/events.js';
+import { fileUrlWithToken, storeFile } from '../../../micrxn/files.js';
+import { sendSigningInvitation } from '../../../micrxn/invite.js';
+import { signLinksForDocument } from '../../../micrxn/links.js';
+import { sha256Hex, withLock } from '../../../micrxn/util.js';
 
-// Audit-trail activities that count toward document completion. The free
-// build only counts 'Signed'; EE additionally counts 'Approved'.
-
-// A placeholder participates in completion unless it is a prefill entry.
-// EE additionally excludes viewers (who never act on the document).
-
-// Strict-order gating: returns the signerObjId of the prior placeholder
-// still pending, or null when the strict-order requirement is satisfied.
-
-const serverUrl = cloudServerUrl; // process.env.SERVER_URL;
-const APPID = serverAppId;
-const masterKEY = process.env.MASTER_KEY;
 const deploymentBrand = resolveDeploymentBrand();
 const eSignName = deploymentBrand.digitalSignature.name;
 const eSigncontact = deploymentBrand.digitalSignature.contact;
-const docUrl = `${serverUrl}/classes/contracts_Document`;
-const headers = {
-  'Content-Type': 'application/json',
-  'X-Parse-Application-Id': APPID,
-  'X-Parse-Master-Key': masterKEY,
-};
-
-function generateDocumentHash(buffer) {
-  return createHash('sha256').update(buffer).digest('hex');
-}
 
 async function unlinkFile(path) {
   if (fs.existsSync(path)) {
@@ -63,91 +49,6 @@ async function unlinkFile(path) {
     } catch (err) {
       console.log('Err in unlink file: ', path);
     }
-  }
-}
-
-// `updateDoc` is used to create url in from pdfFile
-async function uploadFile(pdfName, filepath) {
-  try {
-    const filedata = fs.readFileSync(filepath);
-    let fileUrl;
-
-    const fileRes = await parseUploadFile(pdfName, filedata, 'application/pdf');
-    fileUrl = getSecureUrl(fileRes?.url)?.url;
-
-    return { imageUrl: fileUrl };
-  } catch (err) {
-    console.log('Err ', err);
-    // below line of code is used to remove exported signed pdf file from exports folder
-    unlinkFile(filepath);
-  }
-}
-
-// `updateDoc` is used to update signedUrl, AuditTrail, Iscompleted in document
-async function updateDoc(
-  docId,
-  url,
-  userId,
-  ipAddress,
-  data,
-  className,
-  sign,
-  documentHash,
-  activity
-) {
-  try {
-    const UserPtr = { __type: 'Pointer', className: className, objectId: userId };
-    const auditActivity = 'Signed';
-    const obj = {
-      UserPtr: UserPtr,
-      SignedUrl: url,
-      Activity: auditActivity,
-      ipAddress: ipAddress,
-      SignedOn: new Date(),
-      Signature: sign,
-    };
-    let updateAuditTrail;
-    if (data.AuditTrail && data.AuditTrail.length > 0) {
-      const AuditTrail = JSON.parse(JSON.stringify(data.AuditTrail));
-      const existingIndex = AuditTrail.findIndex(
-        entry => entry.UserPtr.objectId === userId && entry.Activity !== 'Created'
-      );
-      existingIndex !== -1
-        ? (AuditTrail[existingIndex] = { ...AuditTrail[existingIndex], ...obj })
-        : AuditTrail.push(obj);
-
-      updateAuditTrail = AuditTrail;
-    } else {
-      updateAuditTrail = [obj];
-    }
-
-    // Count both Signed and Approved entries; only signer/approver
-    // placeholders count toward completion (viewers and prefill excluded).
-    const auditTrail = updateAuditTrail.filter(x => COMPLETION_ACTIVITIES.includes(x.Activity));
-    let isCompleted = false;
-    if (data.Signers && data.Signers.length > 0) {
-      const completionRelevant =
-        data.Placeholders?.length > 0 ? data.Placeholders.filter(isCompletionRelevant) : [];
-      if (auditTrail.length >= completionRelevant.length && completionRelevant.length > 0) {
-        isCompleted = true;
-      }
-    } else {
-      isCompleted = true;
-    }
-    const body = { SignedUrl: url, AuditTrail: updateAuditTrail, IsCompleted: isCompleted };
-    if (documentHash && isCompleted) {
-      body.DocumentHash = documentHash;
-    }
-    const signedRes = await axios.put(`${docUrl}/${docId}`, body, { headers });
-    return {
-      isCompleted: isCompleted,
-      message: 'success',
-      AuditTrail: updateAuditTrail,
-      DocumentHash: documentHash && isCompleted ? documentHash : undefined,
-    };
-  } catch (err) {
-    console.log('update doc err ', err);
-    return 'err';
   }
 }
 
@@ -306,12 +207,13 @@ async function sendCompletedMail(obj) {
   }
 }
 
-// `sendMailsaveCertifcate` is used send completion mail and update complete status of document
-async function sendMailsaveCertifcate(doc, pfx, isCustomMail, mailProvider, filename) {
+// Fork change: builds, digitally signs and stores the completion certificate.
+// Returns its bare URL and SHA-256. Runs before the signing call returns, so
+// a document reported as completed always has its certificate.
+async function buildCertificate(doc, p12Buffer, passphrase) {
   const certificate = await GenerateCertificate(doc);
   const certificatePdf = await PDFDocument.load(certificate);
-  const P12Buffer = fs.readFileSync(pfx.name);
-  const p12 = new P12Signer(P12Buffer, { passphrase: pfx.passphrase || null });
+  const p12 = new P12Signer(p12Buffer, { passphrase: passphrase || null });
   //  `pdflibAddPlaceholder` is used to add code of only digitial sign in certificate
   pdflibAddPlaceholder({
     pdfDoc: certificatePdf,
@@ -321,47 +223,18 @@ async function sendMailsaveCertifcate(doc, pfx, isCustomMail, mailProvider, file
     contactInfo: eSigncontact,
     signatureLength: 16000,
   });
-  const pdfWithPlaceholderBytes = await certificatePdf.save();
-  const CertificateBuffer = Buffer.from(pdfWithPlaceholderBytes);
-  //`new signPDF` create new instance of CertificateBuffer and p12Buffer
-  const certificateOBJ = new SignPdf();
-  // `signedCertificate` is used to sign certificate digitally
-  const signedCertificate = await certificateOBJ.sign(CertificateBuffer, p12);
-  const certificatePath = `./exports/signed_certificate_${doc.objectId}.pdf`;
-
-  //below is used to save signed certificate in exports folder
-  fs.writeFileSync(certificatePath, signedCertificate);
-  const file = await uploadFile('certificate.pdf', certificatePath);
-  const body = { CertificateUrl: file.imageUrl };
-  await axios.put(`${docUrl}/${doc.objectId}`, body, { headers });
-  // used in API only
-  if (doc.IsSendMail === false) {
-    console.log("don't send mail");
-  } else {
-    sendCompletedMail({ isCustomMail, doc, mailProvider, filename });
-  }
-  saveFileUsage(CertificateBuffer.length, file.imageUrl, doc?.CreatedBy?.objectId);
-  unlinkFile(pfx.name);
-  return file.imageUrl;
+  const withPlaceholder = Buffer.from(await certificatePdf.save());
+  const signedCertificate = Buffer.from(await new SignPdf().sign(withPlaceholder, p12));
+  const url = await storeFile('certificate.pdf', signedCertificate);
+  return { url, sha256: sha256Hex(signedCertificate), bytes: signedCertificate };
 }
 
 /**
- * Process a PDF for signing:
- * - updates audit trail, generates certificate.
- * - Optionally inserts a signature placeholder (Placeholder()).
- * - Otherwise (no merge + no placeholder), it flattens forms for finalization.
- *
- * @param {Object} _resDoc - Document details (expects AuditTrail, etc.)
- * @param {Buffer|Uint8Array} pdfBytes - Original PDF bytes
- * @param {string} [options.reason] - Reason text used in placeholder
- * @param {string} [options.UserPtr] -  user pointer (for audit trail)
- * @param {string} [options.ipAddress] - IP (for audit trail)
- * @param {string} [options.Signature] - Signature (for audit trail)
- * @returns {Promise<Buffer>} merged PDF Buffer
+ * Finalises a fully signed document: flattens forms, adds the signature
+ * placeholder and applies the platform's digital signature.
  */
-async function processPdf(_resDoc, PdfBuffer, reason) {
-  // No CC merge; operate directly on the original PDF
-  const pdfDoc = await PDFDocument.load(PdfBuffer);
+async function processPdf(PdfBuffer, reason) {
+  const pdfDoc = await PDFDocument.load(PdfBuffer, { updateMetadata: false });
   const form = pdfDoc.getForm();
   // Updates the field appearances to ensure visual changes are reflected.
   form.updateFieldAppearances();
@@ -378,205 +251,184 @@ async function processPdf(_resDoc, PdfBuffer, reason) {
   const pdfWithPlaceholderBytes = await pdfDoc.save();
   return Buffer.from(pdfWithPlaceholderBytes);
 }
+
+const forbidden = message => new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, message);
+
 /**
+ * signPdf (fork behaviour)
  *
- * @param docId Id of Document in which user is signing
- * @param pdfFile base64 of pdfFile which you want sign
- * @returns if success {status, data} else {status, message}
+ * - The signer is the contact of this document that belongs to the
+ *   authenticated session. `userId` in the request is never trusted: if
+ *   present it must name that same contact.
+ * - There is no unauthenticated path, whatever `IsEnableOTP` says.
+ * - Declined, completed and expired documents are refused; a signer signs
+ *   once; when the document is sent in order, the order is enforced.
+ * - `pdfFile` is ignored. The signed document is composed by the server from
+ *   the sealed original and the recorded signer inputs.
+ *
+ * @param docId     document being signed
+ * @param signature base64 PNG of the signer's signature
+ * @returns {status, data} where data is a short-lived URL of the current file
  */
 async function PDF(req) {
   const docId = req.params.docId;
-  const randomNumber = Math.floor(Math.random() * 5000);
-  const pfxname = `keystore_${randomNumber}.pfx`;
+  if (typeof docId !== 'string' || !docId) {
+    throw new Parse.Error(Parse.Error.INVALID_QUERY, 'docId is required.');
+  }
+  if (!req.user) {
+    throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'User is not authenticated.');
+  }
   try {
-    const userIP = req.headers['x-real-ip']; // client IPaddress
-    const reqUserId = req.params.userId;
-    const isCustomMail = req.params.isCustomCompletionMail || false;
-    const mailProvider = req.params.mailProvider || '';
-    const sign = req.params.signature || '';
-    const auditActivity = 'Signed';
-    let publicUrl = req.headers.public_url;
-    // below bode is used to get info of docId
-    const docQuery = new Parse.Query('contracts_Document');
-    docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,Bcc,Cc,CreatedBy');
-    docQuery.equalTo('objectId', docId);
-    docQuery.notEqualTo('IsDeclined', true);
-    docQuery.notEqualTo('IsArchive', true);
-    const resDoc = await docQuery.first({ useMasterKey: true });
-    if (!resDoc) {
-      throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Document not found.');
-    }
-    const IsEnableOTP = resDoc?.get('IsEnableOTP') || false;
-    // if `IsEnableOTP` is false then we don't have to check authentication
-    if (IsEnableOTP) {
-      if (!req?.user) {
-        throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'User is not authenticated.');
-      }
-    }
-    const _resDoc = resDoc?.toJSON();
-    let signUser;
-    let className;
-    // `reqUserId` is send throught pdfrequest signing flow
-    if (reqUserId) {
-      // to get contracts_Contactbook details for currentuser from reqUserId
-      const _contractUser = _resDoc.Signers.find(x => x.objectId === reqUserId);
-      if (_contractUser) {
-        signUser = _contractUser;
-        className = 'contracts_Contactbook';
-      }
-    } else {
-      className = 'contracts_Users';
-      signUser = _resDoc.ExtUserPtr;
-    }
-    // Strict-order gating: when both `SendinOrder` and `SendInOrderStrict`
-    // are enabled the document creator wants the signing flow locked to a
-    // strict sequence — a signer/approver may only act once every previous
-    // signer/approver placeholder has a Signed/Approved audit entry. We
-    // skip this check entirely for the document owner (className=Users)
-    // because owners never sign through this path.
-    if (reqUserId && _resDoc?.SendinOrder === true && _resDoc?.SendInOrderStrict === true) {
-      const placeholders = Array.isArray(_resDoc?.Placeholders)
-        ? _resDoc.Placeholders.filter(p => p?.Role !== 'prefill')
-        : [];
-      const myIdx = findPlaceholderIndex(placeholders, reqUserId);
-      if (myIdx > 0) {
-        const pendingId = findPendingPriorSigner(placeholders, myIdx, _resDoc?.AuditTrail);
-        if (pendingId) {
-          throw new Parse.Error(
-            Parse.Error.OPERATION_FORBIDDEN,
-            'Strict signing order is enabled — please wait for the previous signers to complete their action before signing.'
-          );
-        }
-      }
-    }
-    const username = signUser.Name;
-    const userEmail = signUser.Email;
-    if (req.params.pdfFile) {
-      //  `PdfBuffer` used to create buffer from pdf file
-      let PdfBuffer = Buffer.from(req.params.pdfFile, 'base64');
-      //  `P12Buffer` used to create buffer from p12 certificate
-      let pfxFile = process.env.PFX_BASE64;
-      let passphrase = process.env.PASS_PHRASE;
-      if (_resDoc?.ExtUserPtr?.TenantId?.PfxFile?.base64) {
-        pfxFile = _resDoc?.ExtUserPtr?.TenantId?.PfxFile?.base64;
-        passphrase = _resDoc?.ExtUserPtr?.TenantId?.PfxFile?.password;
-      }
-      const pfx = { name: pfxname, passphrase: passphrase };
-      const P12Buffer = Buffer.from(pfxFile, 'base64');
-      fs.writeFileSync(pfxname, P12Buffer);
-      const UserPtr = { __type: 'Pointer', className: className, objectId: signUser.objectId };
-      const obj = { UserPtr: UserPtr, SignedUrl: '', Activity: auditActivity, ipAddress: userIP };
-      let updateAuditTrail;
-      if (_resDoc.AuditTrail && _resDoc.AuditTrail.length > 0) {
-        updateAuditTrail = [..._resDoc.AuditTrail, obj];
-      } else {
-        updateAuditTrail = [obj];
-      }
-
-      // Both Signed and Approved entries count toward completion. Only
-      // signer/approver placeholders are counted; viewers and prefill are
-      // excluded.
-      const auditTrail = updateAuditTrail.filter(x => COMPLETION_ACTIVITIES.includes(x.Activity));
-      let isCompleted = false;
-      if (_resDoc.Signers && _resDoc.Signers.length > 0) {
-        const completionRelevant =
-          _resDoc?.Placeholders?.length > 0
-            ? _resDoc.Placeholders.filter(isCompletionRelevant)
-            : [];
-        if (auditTrail.length >= completionRelevant.length && completionRelevant.length > 0) {
-          isCompleted = true;
-        }
-      } else {
-        isCompleted = true;
-      }
-      // below regex is used to replace all word with "_" except A to Z, a to z, numbers
-      const docName = _resDoc?.Name?.replace(/[^a-zA-Z0-9._-]/g, '_')?.toLowerCase();
-      const filename = docName?.length > 100 ? docName?.slice(0, 100) : docName;
-      const name = `${filename}_${randomNumber}.pdf`;
-      let filePath = `./exports/${name}`;
-      let signedFilePath = `./exports/signed_${name}`;
-      let pdfSize = PdfBuffer.length;
-      let documentHash;
-      if (!req.params.isQES && isCompleted) {
-        const signersName = _resDoc.Signers?.map(x => x.Name + ' <' + x.Email + '>');
-        const reason =
-          signersName && signersName.length > 0
-            ? signersName?.join(', ')
-            : username + ' <' + userEmail + '>';
-        const p12Cert = new P12Signer(P12Buffer, { passphrase: passphrase || null });
-        signedFilePath = `./exports/signed_${name}`;
-        PdfBuffer = await processPdf(_resDoc, PdfBuffer, reason, UserPtr, userIP, sign);
-        //`new signPDF` create new instance of pdfBuffer and p12Buffer
-        const OBJ = new SignPdf();
-        // `signedDocs` is used to signpdf digitally
-        const signedDocs = await OBJ.sign(PdfBuffer, p12Cert);
-
-        //`saveUrl` is used to save signed pdf in exports folder
-        fs.writeFileSync(signedFilePath, signedDocs);
-        pdfSize = signedDocs.length;
-        documentHash = generateDocumentHash(signedDocs);
-        console.log(`✅ PDF digitally signed created: ${signedFilePath} \n`);
-      } else if (!req.params.isQES) {
-        //`saveUrl` is used to save signed pdf in exports folder
-        fs.writeFileSync(signedFilePath, PdfBuffer);
-        pdfSize = PdfBuffer.length;
-        console.log(`New Signed PDF created called: ${signedFilePath}`);
-      }
-
-      // `uploadFile` is used to upload pdf to aws s3 and get it's url
-      const data = await uploadFile(`signed_${name}`, signedFilePath);
-
-      if (data && data.imageUrl) {
-        // `axios` is used to update signed pdf url in contracts_Document classes for given DocId
-        const updatedDoc = await updateDoc(
-          req.params.docId, //docId
-          data.imageUrl, // SignedUrl
-          signUser.objectId, // userID
-          userIP, // client ipAddress,
-          _resDoc, // auditTrail, signers, etc data
-          className, // className based on flow
-          sign, // sign base64
-          isCompleted ? documentHash : undefined,
-          auditActivity
-        );
-        sendNotifyMail(_resDoc, signUser, mailProvider, publicUrl);
-        saveFileUsage(pdfSize, data.imageUrl, _resDoc?.CreatedBy?.objectId);
-        if (updatedDoc && updatedDoc.isCompleted) {
-          const hashForDoc = documentHash || updatedDoc?.DocumentHash;
-          const doc = { ..._resDoc, AuditTrail: updatedDoc.AuditTrail, SignedUrl: data.imageUrl };
-          if (hashForDoc) {
-            doc.DocumentHash = hashForDoc;
-          }
-          sendMailsaveCertifcate(doc, pfx, isCustomMail, mailProvider, `signed_${name}`);
-        } else {
-          unlinkFile(pfxname);
-        }
-        // below code is used to remove exported signed pdf file from exports folder
-        unlinkFile(signedFilePath);
-        // console.log(`New Signed PDF created called: ${filePath}`);
-        if (updatedDoc.message === 'success') {
-          return { status: 'success', data: data.imageUrl };
-        } else {
-          const error = new Error('Please provide required parameters!');
-          error.code = 400; // Set the error code (e.g., 400 for bad request)
-          throw error;
-        }
-      }
-    } else {
-      const error = new Error('Pdf file not present!');
-      error.code = 400; // Set the error code (e.g., 400 for bad request)
-      throw error;
-    }
+    return await withLock(`doc:${docId}`, () => signDocument(req, docId));
   } catch (err) {
-    console.log('Err in signpdf', err);
-    const body = { DebugginLog: err?.message };
-    try {
-      await axios.put(`${docUrl}/${docId}`, body, { headers });
-    } catch (err) {
-      console.log('err in saving debugginglog', err);
+    if (err instanceof ComposeError) {
+      throw new Parse.Error(Parse.Error.VALIDATION_ERROR, err.message);
     }
-    unlinkFile(pfxname);
+    console.log('Err in signpdf', err?.code, err?.message);
     throw err;
   }
+}
+
+async function signDocument(req, docId) {
+  const userIP = req.headers['x-real-ip'] || ''; // client IPaddress
+  const isCustomMail = req.params.isCustomCompletionMail || false;
+  const mailProvider = req.params.mailProvider || '';
+  const publicUrl = req.headers.public_url;
+
+  const docQuery = new Parse.Query('contracts_Document');
+  docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,Bcc,Cc,CreatedBy');
+  docQuery.equalTo('objectId', docId);
+  docQuery.notEqualTo('IsArchive', true);
+  const resDoc = await docQuery.first({ useMasterKey: true });
+  if (!resDoc) {
+    throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Document not found.');
+  }
+  const _resDoc = resDoc.toJSON();
+  if (_resDoc.IsDeclined === true) throw forbidden('This document was declined or revoked.');
+  if (_resDoc.IsCompleted === true) throw forbidden('This document is already completed.');
+  if (isExpired(_resDoc)) throw forbidden('This document has expired.');
+
+  // The signer comes from the session.
+  const signUser = findSignerForUser(_resDoc, req.user.id);
+  if (!signUser) throw forbidden('The authenticated user is not a signer of this document.');
+  if (req.params.userId && req.params.userId !== signUser.objectId) {
+    throw forbidden('The authenticated user cannot sign for another signer.');
+  }
+  const placeholders = assertComposable(_resDoc.Placeholders);
+  const myIdx = findPlaceholderIndex(placeholders, signUser.objectId);
+  if (myIdx < 0) throw forbidden('No field of this document is assigned to this signer.');
+  if (hasSigned(_resDoc.AuditTrail, signUser.objectId)) {
+    throw new Parse.Error(Parse.Error.DUPLICATE_VALUE, 'This signer has already signed the document.');
+  }
+  if (_resDoc.SendinOrder === true) {
+    const pendingId = findPendingPriorSigner(placeholders, myIdx, _resDoc.AuditTrail);
+    if (pendingId) {
+      throw forbidden(
+        'Strict signing order is enabled — please wait for the previous signers to complete their action before signing.'
+      );
+    }
+  }
+
+  const signaturePng = decodeSignatureImage(req.params.signature);
+  const originalBytes = await loadSealedOriginal(_resDoc);
+  await saveSignerInput({
+    docId,
+    contactId: signUser.objectId,
+    png: signaturePng,
+    ip: userIP,
+    userAgent: req.headers['user-agent'],
+  });
+
+  // Audit trail: this signer's entry becomes "Signed"; an earlier "Viewed"
+  // timestamp of the same signer is kept.
+  const signedOn = new Date().toISOString();
+  const entry = {
+    UserPtr: { __type: 'Pointer', className: 'contracts_Contactbook', objectId: signUser.objectId },
+    Activity: 'Signed',
+    ipAddress: userIP,
+    SignedOn: signedOn,
+    Signature: signaturePng.toString('base64'),
+  };
+  const auditTrail = Array.isArray(_resDoc.AuditTrail) ? JSON.parse(JSON.stringify(_resDoc.AuditTrail)) : [];
+  const existingIndex = auditTrail.findIndex(
+    x => x?.UserPtr?.objectId === signUser.objectId && x?.Activity !== 'Created'
+  );
+  if (existingIndex !== -1) auditTrail[existingIndex] = { ...auditTrail[existingIndex], ...entry };
+  else auditTrail.push(entry);
+
+  const signedIds = placeholders.map(placeholderSignerId).filter(id => hasSigned(auditTrail, id));
+  const completionRelevant = placeholders.filter(isCompletionRelevant);
+  const signedCount = auditTrail.filter(x => COMPLETION_ACTIVITIES.includes(x.Activity)).length;
+  const isCompleted = completionRelevant.length > 0 && signedIds.length === completionRelevant.length && signedCount >= completionRelevant.length;
+
+  // Compose from the sealed original and the recorded inputs only.
+  const inputs = await loadSignerInputs(docId, signedIds);
+  for (const id of signedIds) {
+    if (!inputs.has(id)) throw new ComposeError('A recorded signer input is missing.');
+  }
+  let fileBytes = Buffer.from(await composeDocument({ originalBytes, placeholders, inputs, docId }));
+
+  let pfxFile = process.env.PFX_BASE64;
+  let passphrase = process.env.PASS_PHRASE;
+  if (_resDoc?.ExtUserPtr?.TenantId?.PfxFile?.base64) {
+    pfxFile = _resDoc?.ExtUserPtr?.TenantId?.PfxFile?.base64;
+    passphrase = _resDoc?.ExtUserPtr?.TenantId?.PfxFile?.password;
+  }
+  const P12Buffer = Buffer.from(pfxFile || '', 'base64');
+  let documentHash;
+  if (isCompleted) {
+    const signersName = _resDoc.Signers?.map(x => x.Name + ' <' + x.Email + '>');
+    const reason =
+      signersName && signersName.length > 0
+        ? signersName.join(', ')
+        : signUser.Name + ' <' + signUser.Email + '>';
+    const p12Cert = new P12Signer(P12Buffer, { passphrase: passphrase || null });
+    fileBytes = Buffer.from(await new SignPdf().sign(await processPdf(fileBytes, reason), p12Cert));
+    documentHash = sha256Hex(fileBytes);
+  }
+
+  // below regex is used to replace all word with "_" except A to Z, a to z, numbers
+  const docName = (_resDoc?.Name || 'document').replace(/[^a-zA-Z0-9._-]/g, '_').toLowerCase();
+  const name = `signed_${docName.slice(0, 100)}.pdf`;
+  const signedUrl = await storeFile(name, fileBytes);
+
+  const update = new Parse.Object('contracts_Document');
+  update.id = docId;
+  update.set('SignedUrl', signedUrl);
+  update.set('AuditTrail', auditTrail);
+  update.set('IsCompleted', isCompleted);
+  if (isCompleted) {
+    update.set('DocumentHash', documentHash);
+    update.set('CompletedAt', signedOn);
+  }
+  await update.save(null, { useMasterKey: true });
+  saveFileUsage(fileBytes.length, signedUrl, _resDoc?.CreatedBy?.objectId);
+  await emitEvent({ docId, type: 'signer.signed', subject: signUser.objectId, signerEmail: signUser.Email });
+
+  const doc = { ..._resDoc, AuditTrail: auditTrail, SignedUrl: fileUrlWithToken(signedUrl, 300), completedAt: signedOn };
+  if (isCompleted) {
+    doc.DocumentHash = documentHash;
+    const certificate = await buildCertificate(doc, P12Buffer, passphrase);
+    const certUpdate = new Parse.Object('contracts_Document');
+    certUpdate.id = docId;
+    certUpdate.set('CertificateUrl', certificate.url);
+    certUpdate.set('CertificateSha256', certificate.sha256);
+    await certUpdate.save(null, { useMasterKey: true });
+    saveFileUsage(certificate.bytes.length, certificate.url, _resDoc?.CreatedBy?.objectId);
+    await emitEvent({ docId, type: 'document.completed' });
+    if (_resDoc.IsSendMail !== false) {
+      // the completion mail attaches the certificate from the exports folder
+      fs.writeFileSync(`./exports/signed_certificate_${docId}.pdf`, certificate.bytes);
+      sendCompletedMail({ isCustomMail, doc, mailProvider, filename: name });
+    }
+  } else {
+    sendNotifyMail(_resDoc, signUser, mailProvider, publicUrl);
+    if (_resDoc.MicrxnService === true && _resDoc.IsSendMail === true) {
+      const nextId = placeholderSignerId(placeholders.find(p => !hasSigned(auditTrail, placeholderSignerId(p))));
+      const link = (await signLinksForDocument(docId)).find(l => l.contactId === nextId);
+      if (link) sendSigningInvitation({ docId, contactId: nextId, url: link.url }).catch(() => {});
+    }
+  }
+  return { status: 'success', data: fileUrlWithToken(signedUrl) };
 }
 export default PDF;

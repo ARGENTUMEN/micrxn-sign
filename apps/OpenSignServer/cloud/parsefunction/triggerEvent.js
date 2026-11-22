@@ -1,87 +1,60 @@
-import axios from 'axios';
-import { cloudServerUrl, serverAppId } from '../../Utils.js';
+import { findSignerForUser, isExpired, requireUser } from '../../micrxn/actors.js';
+import { emitEvent } from '../../micrxn/events.js';
+import { withLock } from '../../micrxn/util.js';
 
+// Fork change: a "viewed" event is recorded only for the signer that the
+// authenticated session belongs to. `contactId` from the request is not
+// trusted, and a view never downgrades or rewrites a signature entry.
 export default async function triggerEvent(request) {
   const event = request.params.event;
-  const body = request.params.body;
-  const docId = body.objectId;
-  const contactId = request.params.contactId;
-  const serverUrl = cloudServerUrl; //process.env.SERVER_URL;
-  const appId = serverAppId;
-  const sessiontoken = request.headers?.sessiontoken;
-
+  const docId = request.params?.body?.objectId;
+  const ipAddress = request.headers['x-real-ip'] || '';
+  let user;
   try {
-    const docQuery = new Parse.Query('contracts_Document');
-    docQuery.select(['Name', 'IsEnableOTP', 'SignedUrl', 'AuditTrail']);
-    const docRes = await docQuery.get(docId, { useMasterKey: true });
-    const _docRes = docRes && docRes?.toJSON();
-    const isEnableOTP = docRes?.get('IsEnableOTP') || false;
-    const ipAddress = request.headers['x-real-ip'] || '';
-
-    if (isEnableOTP) {
-      let userId;
-      if (sessiontoken) {
-        const userRes = await axios.get(serverUrl + '/users/me', {
-          headers: {
-            'X-Parse-Application-Id': appId,
-            'X-Parse-Session-Token': sessiontoken,
-          },
-        });
-        userId = userRes.data && userRes.data.objectId;
+    user = await requireUser(request);
+  } catch (err) {
+    return { message: 'User not found!' };
+  }
+  if (event !== 'viewed' || typeof docId !== 'string' || !docId) {
+    return { message: 'event called!' };
+  }
+  try {
+    await withLock(`doc:${docId}`, async () => {
+      const docQuery = new Parse.Query('contracts_Document');
+      docQuery.include('Signers');
+      docQuery.equalTo('objectId', docId);
+      const docRes = await docQuery.first({ useMasterKey: true });
+      if (!docRes) return;
+      const doc = docRes.toJSON();
+      const signer = findSignerForUser(doc, user.id);
+      if (!signer) return; // the owner, or someone who is not a party
+      if (request.params.contactId && request.params.contactId !== signer.objectId) {
+        throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Signer mismatch.');
       }
-      if (!userId) {
-        return { message: 'User not found!' };
-      }
-    }
-
-    if (event === 'viewed' && contactId) {
-      const auditTrail = Array.isArray(_docRes.AuditTrail) ? _docRes.AuditTrail : [];
-      const contactPtr = {
-        __type: 'Pointer',
-        className: 'contracts_Contactbook',
-        objectId: contactId,
-      };
+      if (doc.IsCompleted === true || doc.IsDeclined === true || isExpired(doc)) return;
+      const auditTrail = Array.isArray(doc.AuditTrail) ? JSON.parse(JSON.stringify(doc.AuditTrail)) : [];
+      const index = auditTrail.findIndex(x => x?.UserPtr?.objectId === signer.objectId);
+      if (index !== -1 && auditTrail[index]?.ViewedOn) return; // first view is the one recorded
       const date = new Date().toISOString();
-      const newEntry = {
-        UserPtr: contactPtr,
-        SignedUrl: _docRes?.SignedUrl || '',
-        Activity: 'Viewed',
-        ipAddress,
-        ViewedOn: date,
-      };
-
-      const existingIndex = auditTrail.findIndex(x => x?.UserPtr?.objectId === contactId);
-
-      let updatedAuditTrail;
-
-      if (existingIndex !== -1) {
-        // update existing entry
-        updatedAuditTrail = [...auditTrail];
-        updatedAuditTrail[existingIndex] = {
-          ...updatedAuditTrail[existingIndex],
-          SignedUrl: _docRes?.SignedUrl || updatedAuditTrail[existingIndex]?.SignedUrl || '',
+      if (index !== -1) {
+        auditTrail[index] = { ...auditTrail[index], ViewedOn: date };
+      } else {
+        auditTrail.push({
+          UserPtr: { __type: 'Pointer', className: 'contracts_Contactbook', objectId: signer.objectId },
           Activity: 'Viewed',
           ipAddress,
           ViewedOn: date,
-        };
-      } else {
-        // add new entry
-        updatedAuditTrail = [...auditTrail, newEntry];
+        });
       }
-
-      // save only once
       const updateDoc = new Parse.Object('contracts_Document');
-      updateDoc.id = docRes.id;
-      updateDoc.set('AuditTrail', updatedAuditTrail);
+      updateDoc.id = docId;
+      updateDoc.set('AuditTrail', auditTrail);
       await updateDoc.save(null, { useMasterKey: true });
-    }
-
+      await emitEvent({ docId, type: 'signer.viewed', subject: signer.objectId, signerEmail: signer.Email });
+    });
     return { message: 'event called!' };
   } catch (err) {
-    console.log(
-      `triggerEvent error: `,
-      err?.response?.data?.error || err?.message || 'Something went wrong!'
-    );
+    console.log(`triggerEvent error: `, err?.message || 'Something went wrong!');
     return { message: 'Something went wrong!' };
   }
 }
