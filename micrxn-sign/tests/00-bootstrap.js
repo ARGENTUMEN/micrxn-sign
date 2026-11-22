@@ -30,5 +30,9 @@ const admin = extra => ({ userDetails: { name: 'Fork Test Admin', email: 'admin@
   // master key is honoured from loopback only
   const mk = await call('NEG REST with master key from a non-loopback address', 'GET', '/classes/contracts_Document?limit=1', { 'X-Parse-Master-Key': process.env.MASTER_KEY });
   check('MASTERKEY-IP', 'master key presented from another container is refused', mk.status === 403 || refused(mk), `status=${mk.status}`);
+  // public statement of the running source
+  const ver = await call('POS version endpoint without any credentials', 'GET', '/micrxn-sign/version');
+  check('VERSION', 'the version endpoint is public and names base commit, build commit and source URL', ver.status === 200 && ver.json?.name === 'micrxn-sign' && ver.json?.baseCommit === 'f430730903ce988d98fec1f407321cbefa2ed9e8' && /^[0-9a-f]{40}$/.test(ver.json?.commit || '') && /^https:\/\//.test(ver.json?.sourceUrl || ''), `commit=${ver.json?.commit}`);
+  L.save({ buildCommit: ver.json?.commit, sourceUrl: ver.json?.sourceUrl });
   finish('00-bootstrap');
 })().catch(e => { console.error(e); process.exit(2); });

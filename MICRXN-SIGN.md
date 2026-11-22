@@ -5,13 +5,18 @@ This repository is a **modified version of OpenSign**
 
 - Base: upstream tag `v3.2.0`, commit `f430730903ce988d98fec1f407321cbefa2ed9e8`.
 - Modified by: MICRXN Sign. Modifications dated 22 November 2026.
-- Licence: GNU Affero General Public License v3.0, unchanged (see `LICENSE`).
-  Upstream notices are kept as they were.
+- Based on OpenSign (AGPL-3.0). Licence: GNU Affero General Public License
+  v3.0, unchanged (see `LICENSE`). Upstream copyright and licence notices are
+  kept as they were. "OpenSign" is the name of the upstream project; this
+  modified version is presented under its own product name.
 - Complete corresponding source: this repository,
   https://github.com/ARGENTUMEN/micrxn-sign. Every page of the web client,
   including the pages a signer sees, shows a "Source code" link to it
-  (`REACT_APP_SOURCE_CODE_URL` overrides the URL, for example to point at
-  the exact commit that is deployed).
+  The images record the commit they were built from (build argument
+  `MICRXN_SIGN_COMMIT`, OCI label `org.opencontainers.image.revision`), the
+  server publishes it at `GET <parse mount>/micrxn-sign/version` without
+  authentication, and the link and the footer of every e-mail point at that
+  exact commit.
 
 The purpose of the modifications is to run the signing engine as an
 independent service that a separate backend drives over HTTP.
@@ -71,7 +76,11 @@ Client (`apps/OpenSign`):
     `pdfjs-dist`) and Bootstrap 4.0.0 CSS (MIT) are served by the application
     itself. Requests to unpkg.com, cdn.opensignlabs.com, cdn.jsdelivr.net,
     ipapi.co and lottie.host, and the default analytics tag ids, are gone.
-15. "Source code" link on every page.
+15. "Source code" link on every page, pointing at the commit the server
+    reports, with the line "Based on OpenSign (AGPL-3.0)".
+17. Neutral product name (`REACT_APP_PRODUCT_NAME` / `MICRXN_PRODUCT_NAME`,
+    default "MICRXN Sign") and a plain wordmark instead of the upstream name
+    and logo, in the client, in e-mails and on the completion certificate.
 16. Opaque signing-link tokens and six-digit codes in the guest login page.
 
 New code lives in `apps/OpenSignServer/micrxn/`; the test suite in
@@ -154,8 +163,13 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_WEBHOOK_SECRET`, `MICRXN_MASTER_KEY_IPS`, `MICRXN_ALLOW_PUBLIC_SIGNUP`,
 `MICRXN_ALLOW_LEGACY_SIGN_LINKS`, `MICRXN_TRUST_CF_CONNECTING_IP`,
 `MICRXN_OTP_TTL_SECONDS`, `MICRXN_OTP_MAX_ATTEMPTS`, `MICRXN_OTP_LOCK_SECONDS`,
-`MICRXN_OTP_MAX_ISSUES_PER_WINDOW`, `MICRXN_FILE_TOKEN_TTL_SECONDS` (server);
-`REACT_APP_SOURCE_CODE_URL` (client).
+`MICRXN_OTP_MAX_ISSUES_PER_WINDOW`, `MICRXN_FILE_TOKEN_TTL_SECONDS`,
+`MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_SIGN_COMMIT` (set by
+the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
+`REACT_APP_PRODUCT_NAME` (client).
+
+Build: `docker build --build-arg MICRXN_SIGN_COMMIT=$(git rev-parse HEAD) -f apps/OpenSignServer/Dockerhubfile .`
+(and the same with `apps/OpenSign/Dockerhubfile`).
 
 ## Known limits
 

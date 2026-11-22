@@ -30,7 +30,7 @@ docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus 1 --env-f
   -e MONGODB_URI="mongodb://$P-pw:27017/MicrxnSignTest" \
   -e SMTP_ENABLE=true -e SMTP_HOST="$P-pw" -e SMTP_PORT=1025 -e SMTP_USER_EMAIL=mailer@example.test \
   -e PUBLIC_URL="$BASE" -e SERVER_URL="$BASE/api/app" -e MICRXN_PUBLIC_APP_URL="$BASE" \
-  -e MICRXN_WEBHOOK_URL="http://$P-pw:9000/hook" \
+  -e MICRXN_WEBHOOK_URL="http://$P-pw:9000/hook" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
   -v "$P-files":/usr/src/app/files "$SERVER_IMAGE" >/dev/null
 docker run -d --name "$P-client" --network "$P-net" --memory 512m --cpus 1 \
   -e REACT_APP_APPID=opensign -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" -e NODE_ENV=production "$CLIENT_IMAGE" >/dev/null

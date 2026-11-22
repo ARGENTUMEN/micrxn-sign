@@ -22,7 +22,9 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 60000 });
     const getCode = page.getByRole('button', { name: /verification code/i });
     await getCode.waitFor({ timeout: 45000 });
+    await page.waitForTimeout(1500);
     const sourceLink = await page.locator('[data-testid="source-code-link"] a').getAttribute('href').catch(() => null);
+    const loginText = await page.locator('body').innerText();
     const t0 = new Date(Date.now() - 1000);
     await getCode.click();
     const { code } = await latestOtp(email, t0);
@@ -35,6 +37,7 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
     await page.locator(`[id="${fieldKey}"]`).waitFor({ timeout: 60000 });
     await sleep(2500);
     await shot('02-document');
+    const documentText = await page.locator('body').innerText();
     await page.getByRole('button', { name: /I confirm/i }).click({ timeout: 8000 }).catch(e => console.log(`   [${who}] agree: ${e.message.slice(0, 60)}`));
     await sleep(1500);
     await page.locator(`[id="${fieldKey}"]`).click({ force: true });
@@ -57,7 +60,7 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
     console.log(`   [${who}] UI signPdf -> ${signStatus} ${text} at ${new Date().toISOString()}`);
     await sleep(4000);
     await shot('04-after-finish');
-    return { signStatus, sourceLink, failed };
+    return { signStatus, sourceLink, failed, pageText: `${loginText}\n${documentText}` };
   } catch (e) {
     console.log(`   [${who}] ERROR ${e.message.slice(0, 300)}`);
     await shot('99-error');
@@ -97,7 +100,20 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
   check('UI-B', 'signer B signs in the web UI', b.signStatus === 200, b.error || '');
   await browser.close();
   check('G7', 'the browser contacted no host other than the application', externalHosts.size === 0, `external hosts: ${JSON.stringify([...externalHosts])}; failed requests: ${JSON.stringify([...(a.failed || []), ...(b.failed || [])].slice(0, 4))}`);
-  check('AGPL-13', 'the signer page shows the Source code link from the environment', a.sourceLink === process.env.REACT_APP_SOURCE_CODE_URL, String(a.sourceLink));
+  const st = L.state();
+  check('AGPL-13', 'the signer page links to the source of the exact commit the server was built from', Boolean(st.buildCommit) && a.sourceLink === `${process.env.REACT_APP_SOURCE_CODE_URL}/tree/${st.buildCommit}`, String(a.sourceLink));
+  const uiText = `${a.pageText || ''}\n${b.pageText || ''}`;
+  check('BRAND-UI', 'signer pages show the attribution line and not the upstream product name', uiText.includes('Based on OpenSign (AGPL-3.0)') && !uiText.includes('OpenSign\u2122') && !/opensignlabs/i.test(uiText), `attribution=${uiText.includes('Based on OpenSign (AGPL-3.0)')}`);
+  const mails = await (await fetch(`${L.MAILPIT}/api/v1/messages?limit=50`)).json();
+  let mailOk = mails.messages.length > 0;
+  const subjects = [];
+  for (const m of mails.messages) {
+    const msg = await (await fetch(`${L.MAILPIT}/api/v1/message/${m.ID}`)).json();
+    subjects.push(m.Subject);
+    const all = `${m.Subject}\n${m.From?.Name}\n${msg.HTML}`;
+    if (!msg.HTML.includes(`${process.env.REACT_APP_SOURCE_CODE_URL}/tree/${st.buildCommit}`) || all.includes('OpenSign\u2122') || /opensignlabs|digitaloceanspaces/i.test(all)) mailOk = false;
+  }
+  check('MAIL-FOOTER', 'every e-mail of the flow carries the source link and none carries the upstream name, logo or addresses', mailOk, JSON.stringify([...new Set(subjects)]));
 
   const done = await L.status('D1 final', D1);
   fs.writeFileSync(`${L.EVIDENCE}/D1-status.json`, JSON.stringify(done, null, 1).replace(/msl_[A-Za-z0-9_-]{43}/g, 'msl_<LINK_TOKEN>'));
