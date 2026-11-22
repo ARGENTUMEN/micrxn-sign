@@ -19,6 +19,7 @@ import { SSOAuth } from './auth/authadapter.js';
 import runDbMigrations from './migrationdb/index.js';
 import { fileGuard } from './micrxn/files.js';
 import { config as micrxnConfig } from './micrxn/config.js';
+import { ensureSchemas } from './micrxn/schema.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -238,6 +239,14 @@ if (!process.env.TESTING) {
   }
   httpServer.listen(port, '0.0.0.0', function () {
     console.log('opensign-server running on port ' + port + '.');
+    // Fork change: the fork's own classes must be locked to the master key
+    // before the server is of any use; a failure here stops the process.
+    ensureSchemas()
+      .then(() => console.log('micrxn schemas ready'))
+      .catch(err => {
+        console.error('micrxn schema setup failed:', err?.message);
+        process.exit(1);
+      });
     // Fork change: the master key reaches the migration tool through its
     // environment, not through the command line (visible in the process list).
     const migrate = 'npx parse-dbtool migrate';
