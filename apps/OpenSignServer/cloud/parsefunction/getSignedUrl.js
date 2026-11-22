@@ -1,9 +1,9 @@
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl as presign } from '@aws-sdk/s3-request-presigner';
 import { useLocal } from '../../Utils.js';
-import jwt from 'jsonwebtoken';
 import dotenv from 'dotenv';
-import { isAuthenticated } from '../../utils/AuthUtils.js';
+import { findSignerForUser, isOwner, requireAccount, requireUser } from '../../micrxn/actors.js';
+import { fileNameFromUrl, fileUrlWithToken } from '../../micrxn/files.js';
 dotenv.config({ quiet: true });
 
 function extractKeyFromUrl(url) {
@@ -62,62 +62,48 @@ export default async function getPresignedUrl(url) {
   }
 }
 
+const fileKeyOf = url => fileNameFromUrl(url) || (typeof url === 'string' && url ? extractKeyFromUrl(url) : '');
+
+async function signStoredUrl(url) {
+  if (fileNameFromUrl(url)) return fileUrlWithToken(url);
+  if (useLocal !== 'true') return getPresignedUrl(url);
+  return url;
+}
+
+// Fork change: a link is issued only to an authenticated party.
+// - With docId: the caller must be the owner or a signer of that document
+//   and the URL must be one of that document's own files.
+// - With templateId: the caller must be the owner of the template.
+// - Without either: registered accounts only (never a signer contact).
 export async function getSignedUrl(request) {
   try {
+    const user = await requireUser(request);
     const docId = request.params.docId || '';
     const templateId = request.params.templateId || '';
     const url = request.params.url;
-
-    if (docId || templateId) {
-      try {
-        if (url?.includes('/files/')) {
-          return presignedlocalUrl(url);
-        } else if (useLocal !== 'true') {
-          const query = new Parse.Query(docId ? 'contracts_Document' : 'contracts_Template');
-          query.equalTo('objectId', docId ? docId : templateId);
-          query.include('ExtUserPtr.TenantId');
-          query.notEqualTo('IsArchive', true);
-          const res = await query.first({ useMasterKey: true });
-          if (!res) return url;
-
-          const _resDoc = res?.toJSON();
-          // Ensure user is authenticated if OTP is required
-          if (_resDoc?.IsEnableOTP) {
-            const isAuth = await isAuthenticated(request?.user);
-            if (!isAuth) {
-              throw new Parse.Error(
-                Parse.Error.INVALID_SESSION_TOKEN,
-                'User is not authenticated.'
-              );
-            }
-          }
-
-          const presignedUrl = await getPresignedUrl(url);
-          return presignedUrl;
-        } else {
-          return url;
-        }
-      } catch (err) {
-        console.log('Err in presigned url', err);
-        throw err;
-      }
-    } else {
-      const isAuth = await isAuthenticated(request?.user);
-      if (!isAuth) {
-        throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'User is not authenticated.');
-      } else {
-        if (url?.includes('/files/')) {
-          return presignedlocalUrl(url);
-        } else if (useLocal !== 'true') {
-          const presignedUrl = await getPresignedUrl(url);
-          return presignedUrl;
-        } else {
-          return url;
-        }
-      }
+    if (typeof url !== 'string' || !url) {
+      throw new Parse.Error(Parse.Error.INVALID_QUERY, 'url is required.');
     }
+    if (docId || templateId) {
+      const query = new Parse.Query(docId ? 'contracts_Document' : 'contracts_Template');
+      query.equalTo('objectId', docId ? docId : templateId);
+      query.include('Signers');
+      query.notEqualTo('IsArchive', true);
+      const res = await query.first({ useMasterKey: true });
+      if (!res) throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Document not found.');
+      const json = res.toJSON();
+      const isParty = isOwner(json, user.id) || Boolean(docId && findSignerForUser(json, user.id));
+      const requested = fileKeyOf(url);
+      const ownFiles = [json.URL, json.SignedUrl, json.CertificateUrl].map(fileKeyOf).filter(Boolean);
+      if (!isParty || !requested || !ownFiles.includes(requested)) {
+        throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'You do not have access to this file.');
+      }
+      return await signStoredUrl(url);
+    }
+    await requireAccount(request);
+    return await signStoredUrl(url);
   } catch (err) {
-    console.log('error in getsignedurl', err);
+    console.log('error in getsignedurl', err?.code, err?.message);
     const code = err.code || 400;
     const msg = err.message;
     const error = new Parse.Error(code, msg);
@@ -125,70 +111,15 @@ export async function getSignedUrl(request) {
   }
 }
 
-// Function to generate a signed URL with JWT
+// Fork change: file links carry a short-lived token bound to the file name,
+// signed with a key derived for that purpose (see micrxn/files.js).
 export function getSignedLocalUrl(fileUrl, expirationTimeInSeconds) {
-  const secretKey = process.env.MASTER_KEY;
-  const exp = expirationTimeInSeconds || 200;
-  try {
-    // Create the payload with the file URL and expiration time
-    const payload = {
-      fileUrl,
-      exp: Math.floor(Date.now() / 1000) + exp, // Expiry time in seconds
-    };
-
-    // Generate the JWT token
-    const token = jwt.sign(payload, secretKey);
-    // Return the signed URL containing the token
-    return `${fileUrl}?token=${token}`;
-  } catch (err) {
-    console.log('Err while siging local url', err);
-    throw new Error('Invalid or expired token.');
-  }
+  return fileUrlWithToken(fileUrl, expirationTimeInSeconds);
 }
 
 export function presignedlocalUrl(signedUrl, expirationTimeInSeconds) {
   if (signedUrl?.includes('/files/')) {
-    const fileUrl = signedUrl.split('?')?.[0];
-    const secretKey = process.env.MASTER_KEY;
-    const exp = expirationTimeInSeconds || 200;
-    try {
-      // Create the payload with the file URL and expiration time
-      const payload = {
-        fileUrl,
-        exp: Math.floor(Date.now() / 1000) + exp, // Expiry time in seconds
-      };
-      // Generate the JWT token
-      const token = jwt.sign(payload, secretKey);
-      // Return the signed URL containing the token
-      return `${fileUrl}?token=${token}`;
-    } catch (err) {
-      throw new Error('Invalid or expired token.');
-    }
-  } else {
-    return signedUrl;
+    return fileUrlWithToken(signedUrl, expirationTimeInSeconds);
   }
-}
-
-// Function to validate the signed URL
-export async function validateSignedLocalUrl(signedUrl) {
-  const urlParams = new URLSearchParams(signedUrl.split('?')[1]);
-  const token = urlParams.get('token');
-  try {
-    if (!token) {
-      throw new Error('No token provided.');
-    }
-    const secretKey = process.env.MASTER_KEY;
-    // Now verify the token (validate signature and expiration automatically)
-    const decoded = jwt.verify(token, secretKey);
-    // Check if the file URL in the JWT matches the requested file URL
-    const fileUrl = signedUrl.split('?')[0];
-    if (decoded.fileUrl !== fileUrl) {
-      throw new Error('Invalid file URL in token.');
-    }
-    // If the token is valid and not expired, return the file URL
-    return signedUrl;
-  } catch (error) {
-    console.log('Error validating file', error.message);
-    return 'Unauthorized';
-  }
+  return signedUrl;
 }

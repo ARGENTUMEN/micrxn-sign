@@ -18,7 +18,7 @@ import { appName, cloudServerUrl, serverAppId, smtpenable, smtpsecure, useLocal 
 import { resolveDeploymentBrand } from './utils/brandContext.js';
 import { SSOAuth } from './auth/authadapter.js';
 import runDbMigrations from './migrationdb/index.js';
-import { validateSignedLocalUrl } from './cloud/parsefunction/getSignedUrl.js';
+import { fileGuard } from './micrxn/files.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -197,26 +197,9 @@ function getUserIP(request) {
   return request.socket?.remoteAddress || '';
 }
 
-app.use(async function (req, res, next) {
-  const isFilePath = req.path?.includes('/files/') || false;
-  if (isFilePath && req.method.toLowerCase() === 'get') {
-    const serverUrl = new URL(process.env.SERVER_URL);
-    const origin = serverUrl.pathname === '/api/app' ? serverUrl.origin + '/api' : serverUrl.origin;
-    const fileUrl = origin + req.originalUrl;
-    const params = fileUrl?.split('?')?.[1];
-    if (params) {
-      const fileRes = await validateSignedLocalUrl(fileUrl);
-      if (fileRes === 'Unauthorized') {
-        return res.status(400).json({ message: 'unauthorized' });
-      }
-    } else {
-      return res.status(400).json({ message: 'unauthorized' });
-    }
-    next();
-  } else {
-    next();
-  }
-});
+// Fork change: stored files are served only with a short-lived token bound
+// to the requested file (query `token` or header `X-File-Token`).
+app.use(fileGuard);
 
 // Serve static assets from the /public folder
 app.use('/public', express.static(path.join(__dirname, '/public')));
