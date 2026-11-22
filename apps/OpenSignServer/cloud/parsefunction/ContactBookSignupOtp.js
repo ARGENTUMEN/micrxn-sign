@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { smtpenable } from '../../Utils.js';
+import { config } from '../../micrxn/config.js';
 import { escapeHtml, renderEmailHeading, resolveBrandContext } from '../../utils/brandContext.js';
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
@@ -45,7 +46,8 @@ const sendOtp = async user => {
     throw new Parse.Error(429, 'Please wait before requesting another verification code.');
   }
 
-  let code = Math.floor(1000 + Math.random() * 9000);
+  // Fork change: 6 digits from the system CSPRNG.
+  let code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const brand = resolveBrandContext({});
   const AppName = brand.productName;
   const sender = smtpenable ? process.env.SMTP_USER_EMAIL : process.env.MAILGUN_SENDER;
@@ -70,6 +72,10 @@ const sendOtp = async user => {
 export const isPendingContactBookUser = async user => Boolean(await getPendingContactBook(user));
 
 export const sendContactBookSignupOtp = async request => {
+  // Fork change: part of self-service registration, which is closed by default.
+  if (!config.allowPublicSignup()) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Registration is closed on this instance.');
+  }
   if (!request.user) {
     throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'User is not authenticated.');
   }
@@ -81,6 +87,9 @@ export const sendContactBookSignupOtp = async request => {
 };
 
 export const verifyContactBookSignupOtp = async request => {
+  if (!config.allowPublicSignup()) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Registration is closed on this instance.');
+  }
   const user = request.user;
   const otp = String(request.params.otp || '');
   if (!user) {

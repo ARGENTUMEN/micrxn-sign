@@ -1,9 +1,13 @@
+import { requireAccount } from '../../micrxn/actors.js';
+
 /**
  * Checks if a user exists in the extended class 'contracts_Users' based on the provided email.
  * @param email - The request contains parameters, such as the user's email.
  * @returns {Object} - Returns an object indicating whether the user exists.
  */
 export default async function isextenduser(request) {
+  // Fork change: only a registered account may ask whether an e-mail has one.
+  await requireAccount(request);
   try {
     // Query the 'contracts_Users' class in the database based on the provided email
     const userQuery = new Parse.Query('contracts_Users');
