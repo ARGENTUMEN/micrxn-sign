@@ -1,4 +1,8 @@
+import { requireAccount } from '../../micrxn/actors.js';
+
+// Fork change: user ids are looked up for registered accounts only.
 async function getUserId(request) {
+  if (!request.master) await requireAccount(request);
   try {
     const username = request.params.username;
     const email = request.params.email;

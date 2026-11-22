@@ -26,6 +26,10 @@ export default async function recreateDocument(request) {
     if (!doc) {
       throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Document not found');
     }
+    // Fork change: only the owner of a document can recreate it.
+    if (doc.get('CreatedBy')?.id !== request.user.id) {
+      throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Document not found');
+    }
     if (doc?.get('IsSignyourself')) {
       throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'Signyourself Document not allowed');
     }

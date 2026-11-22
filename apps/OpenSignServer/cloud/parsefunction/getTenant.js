@@ -1,3 +1,5 @@
+import { requireUser } from '../../micrxn/actors.js';
+
 async function getTenantByUserId(userId, contactId, excludeCounts = false) {
   try {
     if (contactId) {
@@ -53,7 +55,9 @@ async function getTenantByUserId(userId, contactId, excludeCounts = false) {
     return 'user does not exist!';
   }
 }
+// Fork change: an authenticated session is required.
 export default async function getTenant(request) {
+  await requireUser(request);
   const userId = request.params.userId || '';
   const contactId = request.params.contactId || '';
   const excludeCounts = request.params.excludeCounts === true;

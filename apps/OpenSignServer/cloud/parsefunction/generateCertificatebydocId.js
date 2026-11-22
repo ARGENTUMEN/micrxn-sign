@@ -58,6 +58,10 @@ export default async function generateCertificatebydocId(req) {
     );
     const docRes = await getDocument.get(docId, { useMasterKey: true });
 
+    // Fork change: only the owner of the document can trigger this.
+    if (!req.user || docRes?.get('CreatedBy')?.id !== req.user.id) {
+      throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Not allowed.');
+    }
     if (docRes && docRes?.get('IsCompleted') && !docRes?.get('CertificateUrl')) {
       const _docRes = JSON.parse(JSON.stringify(docRes));
       const filteredaudit = _docRes?.AuditTrail?.filter(x => x?.UserPtr?.objectId);
