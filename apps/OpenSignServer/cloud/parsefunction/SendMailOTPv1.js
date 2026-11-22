@@ -1,5 +1,10 @@
 import { smtpenable, updateMailCount } from '../../Utils.js';
-import { escapeHtml, renderEmailHeading, resolveBrandContext } from '../../utils/brandContext.js';
+import {
+  escapeHtml,
+  renderEmailHeading,
+  renderSourceFooter,
+  resolveBrandContext,
+} from '../../utils/brandContext.js';
 import { config } from '../../micrxn/config.js';
 import { isExpired } from '../../micrxn/actors.js';
 import { resolveSignLink } from '../../micrxn/links.js';
@@ -21,7 +26,7 @@ async function mailCode(recipient, code) {
     html:
       `<html><head><meta http-equiv='Content-Type' content='text/html;charset=UTF-8' /></head><body><div style='background-color:#f5f5f5;padding:20px'><div style='background-color:white;'>${renderEmailHeading(brand, 'OTP Verification')}<div style='padding:20px;'><p style='font-family:system-ui;font-size:14px;'>Your OTP for ${escapeHtml(AppName)} verification is:</p><p style='text-decoration:none;font-weight:bolder;color:blue;font-size:45px;margin:20px;'>` +
       code +
-      '</p></div></div></div></body></html>',
+      `</p></div></div>${renderSourceFooter()}</div></body></html>`,
   });
 }
 

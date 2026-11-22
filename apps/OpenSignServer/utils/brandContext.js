@@ -1,3 +1,5 @@
+import { sourceLink } from '../micrxn/version.js';
+
 const OPEN_SIGN_NAME = 'OpenSign™';
 const OPEN_SIGN_EMAIL_LOGO = 'https://qikinnovation.ams3.digitaloceanspaces.com/logo.png';
 const OPEN_SIGN_ACCENT = '#47a3ad';
@@ -260,13 +262,20 @@ export function renderEmailHeading(context, heading) {
   return `<div style='padding:2px;font-family:system-ui;background-color:${accent}'><p style='font-size:20px;font-weight:400;color:white;padding-left:20px'>${escapeHtml(heading)}</p></div>`;
 }
 
+// Fork addition (AGPL-3.0 section 13): every e-mail names where the source
+// code of this service can be obtained.
+export function renderSourceFooter() {
+  const url = escapeHtml(sourceLink());
+  return `<p style="font-size:12px;color:grey;text-align:center;">This service runs free software based on OpenSign (AGPL-3.0). Source code: <a href="${url}">${url}</a></p>`;
+}
+
 export function renderAutomatedEmailFooter(context, senderEmail = '') {
   const productName = escapeHtml(context?.productName || '');
   const sender = escapeHtml(senderEmail);
   const senderText = sender
     ? ` For any queries regarding this email, please contact the sender ${sender} directly.`
     : '';
-  return `<div><p>This is an automated email from ${productName}.${senderText}</p></div>`;
+  return `<div><p>This is an automated email from ${productName}.${senderText}</p>${renderSourceFooter()}</div>`;
 }
 
 export function renderDocumentEmail({ context, heading, contentHtml, senderEmail = '' }) {
@@ -284,7 +293,7 @@ export function renderComplaintFooter(context, extUserId = '', senderEmail = '')
   const productName = escapeHtml(context?.productName || '');
   const complaintsEmail = parseEmail(context?.contacts?.complaintsEmail);
   if (!complaintsEmail) {
-    return `<p style="font-size: 13px; color:grey; text-align: center;">If you think this email is inappropriate or spam, you may file a complaint with ${productName}.</p>`;
+    return `<p style="font-size: 13px; color:grey; text-align: center;">If you think this email is inappropriate or spam, you may file a complaint with ${productName}.</p>` + renderSourceFooter();
   }
 
   const traceUserId = cleanText(extUserId, 'unknown', 80);
@@ -297,7 +306,7 @@ export function renderComplaintFooter(context, extUserId = '', senderEmail = '')
   const body = encodeURIComponent(
     `Hello Support Team,\n\nI'm reporting spam activity coming from a sender using your platform.\n\nThe user ID associated with the emails is: ${traceUserId}. Please investigate this account and take appropriate action.\n\nTrace information:\nDeployment: ${deploymentId}\nTenant ID: ${tenantId}\ncontracts_Users ID: ${traceUserId}\nSending account email: ${sendingAccountEmail}\n\nThank you.`
   );
-  return `<p style="font-size: 13px; color:grey; text-align: center;">If you think this email is inappropriate or spam, you may file a complaint with ${productName} <a href="mailto:${escapeHtml(complaintsEmail)}?subject=${subject}&body=${body}">here</a>.</p>`;
+  return `<p style="font-size: 13px; color:grey; text-align: center;">If you think this email is inappropriate or spam, you may file a complaint with ${productName} <a href="mailto:${escapeHtml(complaintsEmail)}?subject=${subject}&body=${body}">here</a>.</p>` + renderSourceFooter();
 }
 
 export function buildCanonicalBrandUrl(context, pathname = '') {
