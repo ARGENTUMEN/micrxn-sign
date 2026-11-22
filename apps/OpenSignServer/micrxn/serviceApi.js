@@ -278,7 +278,10 @@ async function createDocument(req, res) {
       acl.setPublicWriteAccess(false);
       acl.setReadAccess(ownerUserId, true);
       acl.setWriteAccess(ownerUserId, true);
-      for (const c of contacts) acl.setReadAccess(c.get('UserId').id, true);
+      for (const c of contacts) {
+        const signerUser = c.get('UserId');
+        acl.setReadAccess(signerUser.id || signerUser.objectId, true);
+      }
       doc.setACL(acl);
       saved = await doc.save(null, { useMasterKey: true });
     }
