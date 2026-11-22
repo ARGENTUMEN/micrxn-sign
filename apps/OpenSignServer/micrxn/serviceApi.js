@@ -346,6 +346,14 @@ async function revokeDocument(req, res) {
 export function createServiceRouter() {
   const router = express.Router();
   router.use(authenticate);
+  // Bodies are read only after the bearer token was accepted: 40 MB for the
+  // create call (a 25 MB PDF in base64), 16 KB for everything else.
+  const small = express.json({ limit: '16kb' });
+  const large = express.json({ limit: '40mb' });
+  router.use((req, res, next) => (req.method === 'POST' && req.path === '/documents' ? large : small)(req, res, next));
+  router.use((err, req, res, next) =>
+    err ? res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: { code: err.type === 'entity.too.large' ? 'body_too_large' : 'invalid_body', message: 'Request body rejected.' } }) : next()
+  );
   router.get('/ping', (req, res) => res.json({ ok: true }));
   router.post('/documents', handler(createDocument));
   router.get('/documents/:id', handler(async (req, res) => res.json(await describe(req.params.id))));

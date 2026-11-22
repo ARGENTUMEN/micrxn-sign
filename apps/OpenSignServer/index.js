@@ -180,6 +180,9 @@ export const config = {
 // javascriptKey, restAPIKey, dotNetKey, clientKey
 
 export const app = express();
+// Fork change: the service API is mounted first, so its bearer check runs
+// before any body is parsed and it never gets the wildcard CORS headers.
+app.use('/micrxn/v1', createServiceRouter());
 app.use(cors());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ limit: '100mb', extended: true }));
@@ -218,8 +221,6 @@ if (!process.env.TESTING) {
     const server = new ParseServer(config);
     await server.start();
     app.use(mountPath, server.app);
-    // Fork addition: service API for a backend (bearer token, no user session).
-    app.use('/micrxn/v1', createServiceRouter());
   } catch (err) {
     console.log(err);
     process.exit();
