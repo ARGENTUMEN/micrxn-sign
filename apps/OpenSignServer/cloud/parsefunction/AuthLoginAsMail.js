@@ -1,98 +1,64 @@
 import axios from 'axios';
 import { cloudServerUrl, serverAppId } from '../../Utils.js';
+import { config } from '../../micrxn/config.js';
+import { getAccount } from '../../micrxn/actors.js';
+import { resolveSignLink } from '../../micrxn/links.js';
+import { verifyOtp } from '../../micrxn/otp.js';
+import { normalizeEmail } from '../../micrxn/util.js';
+
+// Fork change: signs a signer in with a one-time code.
+// - The code is bound to (e-mail, document) and checked by micrxn/otp.js:
+//   hashed at rest, single use, expiring, attempt-limited.
+// - The session is created for the contact user that is a signer of that
+//   document, never for "whoever has this e-mail".
+// - Registered accounts cannot be entered this way.
+// Every failure returns the same answer.
 async function AuthLoginAsMail(request) {
+  const INVALID = 'Invalid Otp';
   try {
-    //function for login user using user objectId without touching user's password
-    const serverUrl = cloudServerUrl; //process.env.SERVER_URL;
-    const APPID = serverAppId;
-    const masterKEY = process.env.MASTER_KEY;
-
-    let otpN = request.params.otp;
-    let otp = parseInt(otpN);
-    let email = request.params.email;
-
-    let message;
-    //checking otp is correct or not which already save in defaultdata_Otp class
-    const checkOtp = new Parse.Query('defaultdata_Otp');
-    checkOtp.equalTo('Email', email);
-    const res = await checkOtp.first({ useMasterKey: true });
-
-    if (res !== undefined) {
-      let resOtp = res.get('OTP');
-
-      if (resOtp === otp) {
-        var result = await getToken(request);
-        if (result && !result?.emailVerified) {
-          const userQuery = new Parse.Query(Parse.User);
-          const user = await userQuery.get(result?.objectId, {
-            sessionToken: result.sessionToken,
-          });
-          // Update the emailVerified field to true
-          user.set('emailVerified', true);
-          // Save the user object
-          const res = await user.save(null, { useMasterKey: true });
-          if (res) {
-            return result;
-          } else {
-            reject('user not found!');
-          }
-        } else {
-          return result;
-        }
-
-        async function getToken(request) {
-          return new Promise(function (resolve, reject) {
-            var query = new Parse.Query(Parse.User);
-            query.equalTo('email', email);
-            query
-              .first({ useMasterKey: true })
-              .then(user => {
-                //call loginAs function to use login method passing user objectId as a userId
-
-                const url = `${serverUrl}/loginAs`;
-                axios({
-                  method: 'POST',
-                  url: url,
-                  headers: {
-                    'Content-Type': 'application/json;charset=utf-8',
-                    'X-Parse-Application-Id': APPID,
-                    'X-Parse-Master-Key': masterKEY,
-                  },
-                  params: {
-                    userId: user.id,
-                  },
-                })
-                  .then(function (res) {
-                    // console.log(res.data)
-                    if (res.data) {
-                      resolve(res.data);
-                    } else {
-                      reject('user not found!');
-                    }
-                  })
-                  .catch(err => {
-                    reject('user not found!');
-                  });
-
-                // user couldn't find lets sign up!
-              })
-              .catch(() => {
-                reject('user not found!');
-              });
-          });
-        }
-      } else {
-        message = `Invalid Otp`;
-        return message;
-      }
-    } else {
-      message = 'user not found!';
-      return message;
+    const email = normalizeEmail(request.params.email);
+    const otp = request.params.otp;
+    let docId = typeof request.params.docId === 'string' ? request.params.docId : '';
+    const link = request.params.token ? await resolveSignLink(request.params.token) : null;
+    if (request.params.token) {
+      if (!link || link.email !== email || (docId && docId !== link.docId)) return INVALID;
+      docId = link.docId;
+    } else if (!config.allowLegacySignLinks()) {
+      return INVALID;
     }
+    if (!email || !docId) return INVALID;
+    if (!(await verifyOtp(email, docId, otp))) return INVALID;
+
+    const docQuery = new Parse.Query('contracts_Document');
+    docQuery.include('Signers');
+    docQuery.equalTo('objectId', docId);
+    const doc = (await docQuery.first({ useMasterKey: true }))?.toJSON();
+    const signer = doc?.Signers?.find(s => normalizeEmail(s?.Email) === email);
+    const userId = signer?.UserId?.objectId;
+    if (!userId || (link && link.contactId !== signer.objectId)) return INVALID;
+    if (await getAccount(userId)) return INVALID;
+
+    const res = await axios({
+      method: 'POST',
+      url: `${cloudServerUrl}/loginAs`,
+      headers: {
+        'Content-Type': 'application/json;charset=utf-8',
+        'X-Parse-Application-Id': serverAppId,
+        'X-Parse-Master-Key': process.env.MASTER_KEY,
+      },
+      params: { userId },
+    });
+    const result = res.data;
+    if (!result?.sessionToken) return INVALID;
+    if (!result.emailVerified) {
+      const user = Parse.User.createWithoutData(userId);
+      user.set('emailVerified', true);
+      await user.save(null, { useMasterKey: true });
+    }
+    return result;
   } catch (err) {
-    console.log('err in Auth');
-    console.log(err);
-    return 'Result not found';
+    console.log('err in Auth', err?.message);
+    return INVALID;
   }
 }
 export default AuthLoginAsMail;
