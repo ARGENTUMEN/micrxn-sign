@@ -1,4 +1,7 @@
 import { z } from "zod";
+// Fork change: an openly licensed font shipped with pdfjs-dist is bundled and
+// used for PDF text instead of a font downloaded from a third-party CDN.
+import bundledPdfFontUrl from "pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf?url";
 
 const emptyOrHttpUrl = z
   .string()
@@ -63,8 +66,8 @@ export const OPEN_SIGN_RUNTIME_CONFIG = Object.freeze({
     logoUrl: "",
     darkLogoUrl: "",
     faviconUrl: "",
-    fontCssUrl: "https://cdn.opensignlabs.com/fonts.css",
-    pdfFontUrl: "https://cdn.opensignlabs.com/webfonts/times.ttf"
+    fontCssUrl: "",
+    pdfFontUrl: bundledPdfFontUrl
   },
   theme: {
     light: {},
@@ -99,7 +102,7 @@ export const OPEN_SIGN_RUNTIME_CONFIG = Object.freeze({
   },
   analytics: {
     gtmId: "",
-    googleTagIds: ["G-BHNNETZRTY", "AW-17487135887"]
+    googleTagIds: []
   },
   auth: {
     googleClientId: "",
@@ -137,7 +140,7 @@ const DISABLED_RUNTIME_ASSETS = Object.freeze({
   darkLogoUrl: "",
   faviconUrl: "",
   fontCssUrl: "",
-  pdfFontUrl: ""
+  pdfFontUrl: bundledPdfFontUrl
 });
 
 const DISABLED_RUNTIME_AUTH = Object.freeze({
