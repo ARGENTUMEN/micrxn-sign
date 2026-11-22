@@ -5,6 +5,7 @@
 import axios from 'axios';
 import { config } from './config.js';
 import { hmacHex, sha256Hex, withLock } from './util.js';
+import { destroySignerSessions } from './actors.js';
 
 const BACKOFF_SECONDS = [5, 15, 60, 300, 1800, 7200, 21600];
 const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
@@ -113,6 +114,7 @@ async function sweepExpired() {
   const docs = await query.find({ useMasterKey: true });
   for (const doc of docs) {
     await emitEvent({ docId: doc.id, type: 'document.expired' });
+    await destroySignerSessions({ docId: doc.id });
     const update = new Parse.Object('contracts_Document');
     update.id = doc.id;
     update.set('MicrxnExpiredNotified', true);

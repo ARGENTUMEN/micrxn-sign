@@ -1,6 +1,13 @@
 import sendSystemMail from './sendSystemMail.js';
 import { escapeHtml, renderDocumentEmail, resolveBrandContext } from '../../utils/brandContext.js';
-import { findSignerForUser, hasSigned, isExpired, isOwner } from '../../micrxn/actors.js';
+import {
+  assertSessionForDocument,
+  destroySignerSessions,
+  findSignerForUser,
+  hasSigned,
+  isExpired,
+  isOwner,
+} from '../../micrxn/actors.js';
 import { emitEvent } from '../../micrxn/events.js';
 import { withLock } from '../../micrxn/util.js';
 
@@ -76,6 +83,7 @@ export default async function declinedocument(request) {
       if (!owner && !signer) {
         throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Only the owner or a signer of this document can decline it.');
       }
+      if (!owner) await assertSessionForDocument(request, request.user, docId);
       if (_doc.IsCompleted === true) {
         throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'A completed document cannot be declined.');
       }
@@ -97,6 +105,7 @@ export default async function declinedocument(request) {
       updateDoc.set('DeclinedAt', new Date().toISOString());
       if (!owner) updateDoc.set('DeclinedByContactId', signer.objectId);
       await updateDoc.save(null, { useMasterKey: true });
+      await destroySignerSessions({ docId });
       if (owner) {
         await emitEvent({ docId, type: 'document.revoked' });
       } else {

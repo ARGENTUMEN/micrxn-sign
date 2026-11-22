@@ -12,7 +12,7 @@ import { emitEvent } from './events.js';
 import { readStoredFile, storeFile } from './files.js';
 import { createSignLink, signLinksForDocument, signingUrl } from './links.js';
 import { buildSnapshot, loadDocument } from './status.js';
-import { isExpired } from './actors.js';
+import { destroySignerSessions, isExpired } from './actors.js';
 import { normalizeEmail, pointer, safeEqual, sha256Hex, stableStringify, withLock } from './util.js';
 import { sendSigningInvitation } from './invite.js';
 
@@ -293,6 +293,7 @@ async function revokeDocument(req, res) {
       update.set('DeclineReason', reason);
       update.set('DeclinedAt', new Date().toISOString());
       await update.save(null, { useMasterKey: true });
+      await destroySignerSessions({ docId: id });
       await emitEvent({ docId: id, type: 'document.revoked' });
     }
   });

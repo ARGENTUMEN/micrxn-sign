@@ -2,7 +2,13 @@ import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl as presign } from '@aws-sdk/s3-request-presigner';
 import { useLocal } from '../../Utils.js';
 import dotenv from 'dotenv';
-import { findSignerForUser, isOwner, requireAccount, requireUser } from '../../micrxn/actors.js';
+import {
+  assertSessionForDocument,
+  findSignerForUser,
+  isOwner,
+  requireAccount,
+  requireUser,
+} from '../../micrxn/actors.js';
 import { fileNameFromUrl, fileUrlWithToken } from '../../micrxn/files.js';
 dotenv.config({ quiet: true });
 
@@ -98,6 +104,7 @@ export async function getSignedUrl(request) {
       if (!isParty || !requested || !ownFiles.includes(requested)) {
         throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'You do not have access to this file.');
       }
+      if (docId && !isOwner(json, user.id)) await assertSessionForDocument(request, user, docId);
       return await signStoredUrl(url);
     }
     await requireAccount(request);

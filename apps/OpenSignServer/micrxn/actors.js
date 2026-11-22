@@ -1,6 +1,7 @@
 // MICRXN Sign fork: who is acting. The acting party is always derived from
 // the authenticated session, never from identifiers supplied in the request.
 import { pointer } from './util.js';
+import { config } from './config.js';
 
 const sessionHeader = request =>
   request?.headers?.sessiontoken || request?.headers?.['x-parse-session-token'] || '';
@@ -17,7 +18,10 @@ export async function requireUser(request) {
     const session = await query.first({ useMasterKey: true });
     const expiresAt = session?.get('expiresAt');
     const user = session?.get('user');
-    if (user && (!expiresAt || new Date(expiresAt).getTime() > Date.now())) return user;
+    if (user && (!expiresAt || new Date(expiresAt).getTime() > Date.now())) {
+      request.micrxnSessionToken = token;
+      return user;
+    }
   }
   throw new Parse.Error(Parse.Error.INVALID_SESSION_TOKEN, 'User is not authenticated.');
 }
@@ -61,4 +65,57 @@ export function isExpired(doc, now = Date.now()) {
   if (!iso) return false;
   const t = new Date(iso).getTime();
   return Number.isFinite(t) && t <= now;
+}
+
+// ---- signer sessions ------------------------------------------------------
+// A session obtained with a signing link and a one-time code belongs to one
+// document. It is short-lived, it does not open any other document (not even
+// one where the same e-mail is a signer) and it is destroyed when the signer
+// has acted or the document is closed.
+export const sessionTokenOf = request =>
+  request?.micrxnSessionToken || request?.user?.getSessionToken?.() || sessionHeader(request) || '';
+
+async function sessionRow(token) {
+  if (!token) return null;
+  const query = new Parse.Query(Parse.Session);
+  query.equalTo('sessionToken', token);
+  return (await query.first({ useMasterKey: true })) || null;
+}
+
+export async function bindSignerSession(token, { docId, contactId }) {
+  const row = await sessionRow(token);
+  if (!row) throw new Error('Session not found.');
+  row.set('micrxnDocId', docId);
+  row.set('micrxnContactId', contactId);
+  row.set('expiresAt', new Date(Date.now() + config.sessionLengthSeconds() * 1000));
+  await row.save(null, { useMasterKey: true });
+}
+
+// Accounts (owners) are not bound to a document; guest signers are.
+export async function assertSessionForDocument(request, user, docId) {
+  if (await getAccount(user.id)) return 'account';
+  const row = await sessionRow(sessionTokenOf(request));
+  if (!row || row.get('micrxnDocId') !== docId) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'This session was not issued for this document.');
+  }
+  return 'signer';
+}
+
+export async function boundDocumentId(request) {
+  const row = await sessionRow(sessionTokenOf(request));
+  return row?.get('micrxnDocId') || '';
+}
+
+// Ends the signer sessions of a document (all of them, or one user's).
+export async function destroySignerSessions({ docId, userId }) {
+  try {
+    const query = new Parse.Query(Parse.Session);
+    query.equalTo('micrxnDocId', docId);
+    if (userId) query.equalTo('user', pointer('_User', userId));
+    query.limit(1000);
+    const rows = await query.find({ useMasterKey: true });
+    if (rows.length > 0) await Parse.Object.destroyAll(rows, { useMasterKey: true });
+  } catch (err) {
+    console.error('micrxn session cleanup failed:', err?.message);
+  }
 }

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cloudServerUrl, serverAppId } from '../../Utils.js';
 import { config } from '../../micrxn/config.js';
-import { getAccount } from '../../micrxn/actors.js';
+import { bindSignerSession, getAccount } from '../../micrxn/actors.js';
 import { resolveSignLink } from '../../micrxn/links.js';
 import { verifyOtp } from '../../micrxn/otp.js';
 import { normalizeEmail } from '../../micrxn/util.js';
@@ -50,6 +50,8 @@ async function AuthLoginAsMail(request) {
     });
     const result = res.data;
     if (!result?.sessionToken) return INVALID;
+    // the session is good for this document only, and for a short time
+    await bindSignerSession(result.sessionToken, { docId, contactId: signer.objectId });
     if (!result.emailVerified) {
       const user = Parse.User.createWithoutData(userId);
       user.set('emailVerified', true);

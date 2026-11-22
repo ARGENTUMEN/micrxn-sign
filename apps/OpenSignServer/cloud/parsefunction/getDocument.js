@@ -1,5 +1,10 @@
 import { projectDocumentResponse } from './getDocumentResponse.js';
-import { findSignerForUser, isOwner, requireUser } from '../../micrxn/actors.js';
+import {
+  assertSessionForDocument,
+  findSignerForUser,
+  isOwner,
+  requireUser,
+} from '../../micrxn/actors.js';
 
 // Fork change: the document is returned only to an authenticated party of
 // that document (its owner or one of its signers), whatever `IsEnableOTP`
@@ -46,6 +51,13 @@ export default async function getDocument(request) {
       Boolean(findSignerForUser(json, user.id)) ||
       Boolean(acl && acl.getReadAccess(user.id));
     if (!allowed) return denied;
+    if (!isOwner(json, user.id)) {
+      try {
+        await assertSessionForDocument(request, user, docId);
+      } catch (err) {
+        return denied;
+      }
+    }
     return projectDocumentResponse(json, include);
   } catch (err) {
     console.log('err in getDocument', err?.message);

@@ -1,4 +1,9 @@
-import { findSignerForUser, isExpired, requireUser } from '../../micrxn/actors.js';
+import {
+  assertSessionForDocument,
+  findSignerForUser,
+  isExpired,
+  requireUser,
+} from '../../micrxn/actors.js';
 import { emitEvent } from '../../micrxn/events.js';
 import { withLock } from '../../micrxn/util.js';
 
@@ -28,6 +33,7 @@ export default async function triggerEvent(request) {
       const doc = docRes.toJSON();
       const signer = findSignerForUser(doc, user.id);
       if (!signer) return; // the owner, or someone who is not a party
+      await assertSessionForDocument(request, user, docId);
       if (request.params.contactId && request.params.contactId !== signer.objectId) {
         throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'Signer mismatch.');
       }

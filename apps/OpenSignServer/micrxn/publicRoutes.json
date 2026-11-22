@@ -70,6 +70,11 @@
       "method": "GET",
       "path": "/micrxn-sign/version",
       "why": "source-code link (AGPL-3.0 section 13)"
+    },
+    {
+      "method": "POST",
+      "path": "/logout",
+      "why": "the signer ends the session"
     }
   ],
   "prefix": [

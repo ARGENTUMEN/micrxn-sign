@@ -22,7 +22,14 @@ import {
   isCompletionRelevant,
 } from '../../../utils/workflowUtils.js';
 // --- MICRXN Sign fork ---
-import { findSignerForUser, hasSigned, isExpired, placeholderSignerId } from '../../../micrxn/actors.js';
+import {
+  assertSessionForDocument,
+  destroySignerSessions,
+  findSignerForUser,
+  hasSigned,
+  isExpired,
+  placeholderSignerId,
+} from '../../../micrxn/actors.js';
 import {
   ComposeError,
   assertComposable,
@@ -311,6 +318,7 @@ async function signDocument(req, docId) {
   // The signer comes from the session.
   const signUser = findSignerForUser(_resDoc, req.user.id);
   if (!signUser) throw forbidden('The authenticated user is not a signer of this document.');
+  await assertSessionForDocument(req, req.user, docId);
   if (req.params.userId && req.params.userId !== signUser.objectId) {
     throw forbidden('The authenticated user cannot sign for another signer.');
   }
@@ -429,6 +437,8 @@ async function signDocument(req, docId) {
       if (link) sendSigningInvitation({ docId, contactId: nextId, url: link.url }).catch(() => {});
     }
   }
+  // The signer has acted: that session ends here. Completion ends them all.
+  await destroySignerSessions(isCompleted ? { docId } : { docId, userId: req.user.id });
   return { status: 'success', data: fileUrlWithToken(signedUrl) };
 }
 export default PDF;

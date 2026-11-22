@@ -7,7 +7,7 @@
     # Anything else under /api is answered 404 here, before it reaches the server.
     @signer_post {
         method POST
-        path /api/app/functions/resolvesignlink /api/app/functions/SendOTPMailV1 /api/app/functions/AuthLoginAsMail /api/app/functions/getDocument /api/app/functions/getUserDetails /api/app/functions/getcontact /api/app/functions/gettenant /api/app/functions/triggerevent /api/app/functions/declinedoc /api/app/users/me
+        path /api/app/functions/resolvesignlink /api/app/functions/SendOTPMailV1 /api/app/functions/AuthLoginAsMail /api/app/functions/getDocument /api/app/functions/getUserDetails /api/app/functions/getcontact /api/app/functions/gettenant /api/app/functions/triggerevent /api/app/functions/declinedoc /api/app/users/me /api/app/logout
     }
     @signer_sign {
         method POST

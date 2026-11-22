@@ -44,6 +44,7 @@ export const config = {
   allowPublicSignup: () => bool('MICRXN_ALLOW_PUBLIC_SIGNUP', false),
   allowLegacySignLinks: () => bool('MICRXN_ALLOW_LEGACY_SIGN_LINKS', false),
   trustCfConnectingIp: () => bool('MICRXN_TRUST_CF_CONNECTING_IP', false),
+  sessionLengthSeconds: () => int('MICRXN_SESSION_LENGTH_SECONDS', 3600, 300, 3600),
   otpTtlSeconds: () => int('MICRXN_OTP_TTL_SECONDS', 600, 60, 600),
   otpMaxAttempts: () => int('MICRXN_OTP_MAX_ATTEMPTS', 5, 1, 10),
   otpLockSeconds: () => int('MICRXN_OTP_LOCK_SECONDS', 900, 60, 86400),

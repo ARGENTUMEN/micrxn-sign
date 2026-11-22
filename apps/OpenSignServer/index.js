@@ -123,6 +123,9 @@ export const config = {
   // Fork change: the master key is honoured only from the listed addresses
   // (MICRXN_MASTER_KEY_IPS, default loopback).
   masterKeyIps: micrxnConfig.masterKeyIps(),
+  // Fork change: sessions last at most an hour (MICRXN_SESSION_LENGTH_SECONDS).
+  sessionLength: micrxnConfig.sessionLengthSeconds(),
+  expireInactiveSessions: true,
   serverURL: cloudServerUrl, // Don't forget to change to https if needed
   verifyUserEmails: false,
   publicServerURL: process.env.SERVER_URL || cloudServerUrl,
