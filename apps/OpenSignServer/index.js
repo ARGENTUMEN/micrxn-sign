@@ -179,6 +179,12 @@ export const config = {
 // If you wish you require them, you can set them as options in the initialization above:
 // javascriptKey, restAPIKey, dotNetKey, clientKey
 
+// Fork addition: refuse to start with a webhook target and a weak secret.
+if (micrxnConfig.webhookUrl() && micrxnConfig.webhookSecret().length < 32) {
+  console.error('MICRXN_WEBHOOK_SECRET must be at least 32 characters when MICRXN_WEBHOOK_URL is set.');
+  process.exit(1);
+}
+
 export const app = express();
 // Fork change: the service API is mounted first, so its bearer check runs
 // before any body is parsed and it never gets the wildcard CORS headers.
