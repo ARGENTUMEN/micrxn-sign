@@ -30,6 +30,12 @@ RUN NODE_OPTIONS="--max-old-space-size=${BUILD_HEAP_MB}" npx vite build
 # Inject env.js loader into index.html
 RUN sed -i '/<head>/a\<script src="/env.js"></script>' build/index.html
 
+# Fork addition: the image records the exact source commit it was built from.
+ARG MICRXN_SIGN_COMMIT=unknown
+LABEL org.opencontainers.image.revision="${MICRXN_SIGN_COMMIT}" \
+      org.opencontainers.image.source="https://github.com/ARGENTUMEN/micrxn-sign" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
 # Make port 3000 available to the world outside this container
 EXPOSE 3000
 

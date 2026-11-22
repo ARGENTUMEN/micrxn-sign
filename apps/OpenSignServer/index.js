@@ -22,6 +22,7 @@ import { config as micrxnConfig } from './micrxn/config.js';
 import { ensureSchemas } from './micrxn/schema.js';
 import { startEventWorker } from './micrxn/events.js';
 import { createServiceRouter } from './micrxn/serviceApi.js';
+import { versionInfo } from './micrxn/version.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -211,6 +212,8 @@ app.use('/public', express.static(path.join(__dirname, '/public')));
 // Serve the Parse API on the /parse URL prefix
 if (!process.env.TESTING) {
   const mountPath = process.env.PARSE_MOUNT || '/app';
+  // Fork addition: public statement of the exact source this server runs.
+  app.get(`${mountPath}/micrxn-sign/version`, (req, res) => res.json(versionInfo()));
   try {
     const server = new ParseServer(config);
     await server.start();

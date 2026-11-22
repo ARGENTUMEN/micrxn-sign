@@ -16,6 +16,13 @@ RUN npm install
 # Copy the current directory contents into the container
 COPY apps/OpenSignServer/ .
 
+# Fork addition: the image records the exact source commit it was built from.
+ARG MICRXN_SIGN_COMMIT=unknown
+ENV MICRXN_SIGN_COMMIT=${MICRXN_SIGN_COMMIT}
+LABEL org.opencontainers.image.revision="${MICRXN_SIGN_COMMIT}" \
+      org.opencontainers.image.source="https://github.com/ARGENTUMEN/micrxn-sign" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
 # Make port 8080 available to the world outside this container
 EXPOSE 8080
 
