@@ -2,7 +2,6 @@
 // MICRXN Sign fork: who is acting. The acting party is always derived from
 // the authenticated session, never from identifiers supplied in the request.
 import { pointer } from './util.js';
-import { config } from './config.js';
 
 const sessionHeader = request =>
   request?.headers?.sessiontoken || request?.headers?.['x-parse-session-token'] || '';
@@ -88,7 +87,6 @@ export async function bindSignerSession(token, { docId, contactId }) {
   if (!row) throw new Error('Session not found.');
   row.set('micrxnDocId', docId);
   row.set('micrxnContactId', contactId);
-  row.set('expiresAt', new Date(Date.now() + config.sessionLengthSeconds() * 1000));
   await row.save(null, { useMasterKey: true });
 }
 
