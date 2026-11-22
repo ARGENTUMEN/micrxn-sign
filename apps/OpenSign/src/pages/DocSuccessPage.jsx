@@ -34,8 +34,21 @@ const DocSuccessPage = () => {
     if (search) {
       const urlParams = new URLSearchParams(search);
       const docId = urlParams.get("docid");
-      const docUrl = urlParams.get("docurl");
-      const certificate = urlParams.get("certificate");
+      // Fork change: only files of this application (same origin, under the
+      // API's /files/ route) are fetched or offered for download.
+      const ownFile = (value) => {
+        try {
+          const u = new URL(value, window.location.origin);
+          return u.origin === window.location.origin &&
+            /^\/api\/app\/files\/[^/]+\/[^/]+$/.test(u.pathname)
+            ? u.href
+            : "";
+        } catch {
+          return "";
+        }
+      };
+      const docUrl = ownFile(urlParams.get("docurl"));
+      const certificate = ownFile(urlParams.get("certificate"));
       const completed = urlParams?.get("completed") || false;
       const details = {
         objectId: docId,
@@ -44,7 +57,7 @@ const DocSuccessPage = () => {
         IsCompleted: completed,
       };
       setPdfDetails([details]);
-      const base64Pdf = await getBase64FromUrl(docUrl);
+      const base64Pdf = docUrl ? await getBase64FromUrl(docUrl) : "";
       if (base64Pdf) {
         setPdfBase64Url(base64Pdf);
       }
