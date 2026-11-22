@@ -16,7 +16,7 @@ const FORK_CLASSES = {
   micrxn_SignLink: { TokenHash: 'String', DocId: 'String', ContactId: 'String', Email: 'String', Nonce: 'String', ExpiresAt: 'Date' },
   micrxn_SignerInput: { DocId: 'String', ContactId: 'String', SignaturePng: 'String', SignatureSha256: 'String', Ip: 'String', UserAgent: 'String', RecordedAt: 'String' },
   micrxn_Idempotency: { KeyHash: 'String', BodySha256: 'String', DocId: 'String', State: 'String' },
-  micrxn_Event: { EventId: 'String', DocId: 'String', Type: 'String', EventAt: 'String', RawBody: 'String', Attempts: 'Number', NextAttemptAt: 'Date', DeliveredAt: 'Date', LastStatus: 'String' },
+  micrxn_Event: { EventId: 'String', DocId: 'String', Type: 'String', EventAt: 'String', RawBody: 'String', Attempts: 'Number', NextAttemptAt: 'Date', DeliveredAt: 'Date', GaveUpAt: 'Date', LastStatus: 'String' },
 };
 
 // Upstream classes the signing service relies on. Object ACLs decide who may

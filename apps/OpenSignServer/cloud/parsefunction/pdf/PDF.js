@@ -400,6 +400,16 @@ async function signDocument(req, docId) {
   const name = `signed_${docName.slice(0, 100)}.pdf`;
   const signedUrl = await storeFile(name, fileBytes);
 
+  // Completion is one write: the certificate is built and stored first, then
+  // the signed file, its hash, the audit trail, the completed flag and the
+  // certificate are saved together. A failure before that save leaves the
+  // document exactly as it was.
+  const doc = { ..._resDoc, AuditTrail: auditTrail, SignedUrl: fileUrlWithToken(signedUrl, 300), completedAt: signedOn };
+  let certificate;
+  if (isCompleted) {
+    doc.DocumentHash = documentHash;
+    certificate = await buildCertificate(doc, P12Buffer, passphrase);
+  }
   const update = new Parse.Object('contracts_Document');
   update.id = docId;
   update.set('SignedUrl', signedUrl);
@@ -408,20 +418,14 @@ async function signDocument(req, docId) {
   if (isCompleted) {
     update.set('DocumentHash', documentHash);
     update.set('CompletedAt', signedOn);
+    update.set('CertificateUrl', certificate.url);
+    update.set('CertificateSha256', certificate.sha256);
   }
   await update.save(null, { useMasterKey: true });
   saveFileUsage(fileBytes.length, signedUrl, _resDoc?.CreatedBy?.objectId);
   await emitEvent({ docId, type: 'signer.signed', subject: signUser.objectId, signerEmail: signUser.Email });
 
-  const doc = { ..._resDoc, AuditTrail: auditTrail, SignedUrl: fileUrlWithToken(signedUrl, 300), completedAt: signedOn };
   if (isCompleted) {
-    doc.DocumentHash = documentHash;
-    const certificate = await buildCertificate(doc, P12Buffer, passphrase);
-    const certUpdate = new Parse.Object('contracts_Document');
-    certUpdate.id = docId;
-    certUpdate.set('CertificateUrl', certificate.url);
-    certUpdate.set('CertificateSha256', certificate.sha256);
-    await certUpdate.save(null, { useMasterKey: true });
     saveFileUsage(certificate.bytes.length, certificate.url, _resDoc?.CreatedBy?.objectId);
     await emitEvent({ docId, type: 'document.completed' });
     if (_resDoc.IsSendMail !== false) {

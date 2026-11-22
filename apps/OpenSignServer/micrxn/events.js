@@ -7,7 +7,12 @@ import { config } from './config.js';
 import { hmacHex, sha256Hex, withLock } from './util.js';
 import { destroySignerSessions } from './actors.js';
 
-const BACKOFF_SECONDS = [5, 15, 60, 300, 1800, 7200, 21600];
+// Waits between attempts; MICRXN_WEBHOOK_BACKOFF_SECONDS overrides the list.
+const configured = (process.env.MICRXN_WEBHOOK_BACKOFF_SECONDS || '')
+  .split(',')
+  .map(x => Number.parseInt(x, 10))
+  .filter(n => Number.isFinite(n) && n > 0);
+const BACKOFF_SECONDS = configured.length > 0 ? configured : [5, 15, 60, 300, 1800, 7200, 21600];
 const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
 export const SIGNATURE_HEADER = 'X-Micrxn-Sign-Signature';
 let timer = null;
@@ -81,6 +86,12 @@ async function deliver(row) {
   }
   row.set('Attempts', attempts);
   row.set('LastStatus', status);
+  if (attempts >= MAX_ATTEMPTS) {
+    // Giving up is never silent. The consumer is expected to poll the status
+    // snapshot; this line is what an operator alerts on.
+    row.set('GaveUpAt', new Date());
+    console.error(`micrxn webhook gave up after ${attempts} attempts: ${row.get('EventId')} ${row.get('Type')} ${row.get('DocId')} last=${status}`);
+  }
   const wait = BACKOFF_SECONDS[Math.min(attempts - 1, BACKOFF_SECONDS.length - 1)];
   row.set('NextAttemptAt', new Date(Date.now() + wait * 1000));
   await row.save(null, { useMasterKey: true });
@@ -125,8 +136,37 @@ async function sweepExpired() {
   }
 }
 
+// State changes whose event was never recorded (a crash or a failed insert
+// between the document save and the enqueue) are recorded now. Event ids are
+// derived from the state change, so this never duplicates an event.
+export async function reconcileEvents() {
+  const query = new Parse.Query('contracts_Document');
+  query.exists('OriginalSha256');
+  query.exists('Signers');
+  query.greaterThan('updatedAt', new Date(Date.now() - 30 * 86400000));
+  query.descending('updatedAt');
+  query.include('Signers');
+  query.limit(500);
+  const docs = await query.find({ useMasterKey: true });
+  for (const row of docs) {
+    const doc = row.toJSON();
+    if (doc.MicrxnService !== true) continue;
+    const emails = new Map((doc.Signers || []).map(s => [s.objectId, s.Email]));
+    await emitEvent({ docId: doc.objectId, type: 'document.sent' });
+    for (const a of Array.isArray(doc.AuditTrail) ? doc.AuditTrail : []) {
+      const id = a?.UserPtr?.objectId;
+      if (!id) continue;
+      if (a.ViewedOn) await emitEvent({ docId: doc.objectId, type: 'signer.viewed', subject: id, signerEmail: emails.get(id) });
+      if (a.Activity === 'Signed') await emitEvent({ docId: doc.objectId, type: 'signer.signed', subject: id, signerEmail: emails.get(id) });
+    }
+    if (doc.IsCompleted === true) await emitEvent({ docId: doc.objectId, type: 'document.completed' });
+    if (doc.IsDeclined === true) await emitEvent({ docId: doc.objectId, type: doc.DeclineKind === 'REVOKED' ? 'document.revoked' : 'document.declined' });
+  }
+}
+
 export function startEventWorker() {
   if (timer) return;
+  reconcileEvents().catch(err => console.error('micrxn event reconciliation failed:', err?.message));
   let tick = 0;
   timer = setInterval(() => {
     tick += 1;
