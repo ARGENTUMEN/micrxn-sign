@@ -67,6 +67,7 @@ import updateEmailTemplates from './parsefunction/updateEmailTemplates.js';
 import triggerEvent from './parsefunction/triggerEvent.js';
 import setWidgetPreferences from './parsefunction/setWidgetPreferences.js';
 import createDocumentFromApp from './parsefunction/createDocumentFromApp.js';
+import { resolveSignLink } from '../micrxn/links.js';
 
 // This afterSave function triggers after an object is added or updated in the specified class, allowing for post-processing logic.
 Parse.Cloud.afterSave('contracts_Document', DocumentAftersave);
@@ -142,3 +143,11 @@ Parse.Cloud.define('updateemailtemplates', updateEmailTemplates);
 Parse.Cloud.define('triggerevent', triggerEvent);
 Parse.Cloud.define('setwidgetpreferences', setWidgetPreferences);
 Parse.Cloud.define('createdocumentfromapp', createDocumentFromApp);
+
+// Fork addition: resolves an opaque signing-link token to the document and
+// the signer it was issued for.
+Parse.Cloud.define('resolvesignlink', async request => {
+  const link = await resolveSignLink(request.params.token);
+  if (!link) throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Invalid signing link.');
+  return link;
+});
