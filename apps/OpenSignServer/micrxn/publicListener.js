@@ -25,6 +25,19 @@ const tooLarge = res => res.status(413).json({ error: 'request body too large' }
 // anything is buffered or parsed. Only signPdf carries a payload of any size
 // (the signature image, at most 512 KB before base64).
 const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
+// An oversized body is never buffered or parsed. A little of it is read and
+// thrown away so that an ordinary client can read the 413; a sender that
+// keeps going is cut off.
+const DISCARD_AT_MOST = 4 * 1024 * 1024;
+function refuseLarge(req, res) {
+  let seen = 0;
+  req.on('data', chunk => {
+    seen += chunk.length;
+    if (seen > DISCARD_AT_MOST) req.destroy();
+  });
+  req.on('end', () => tooLarge(res));
+  req.resume();
+}
 const parsers = new Map();
 function parserFor(limit) {
   if (!parsers.has(limit)) parsers.set(limit, express.json({ type: () => true, limit }));
@@ -84,7 +97,7 @@ export function createPublicApp(innerApp, mountPath) {
     }
     const cap = route.maxBodyBytes || DEFAULT_MAX_BODY_BYTES;
     const declared = Number.parseInt(req.headers['content-length'] || '0', 10);
-    if (Number.isFinite(declared) && declared > cap) return tooLarge(res);
+    if (Number.isFinite(declared) && declared > cap) return refuseLarge(req, res);
     req.micrxnPublicRoute = route;
     return next();
   });
