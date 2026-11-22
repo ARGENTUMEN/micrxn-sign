@@ -43,5 +43,7 @@ export const config = {
   otpMaxAttempts: () => int('MICRXN_OTP_MAX_ATTEMPTS', 5, 1, 10),
   otpLockSeconds: () => int('MICRXN_OTP_LOCK_SECONDS', 900, 60, 86400),
   otpMaxIssuesPerWindow: () => int('MICRXN_OTP_MAX_ISSUES_PER_WINDOW', 5, 1, 20),
+  publicRateLimit: () => int('MICRXN_PUBLIC_RATE_LIMIT', 30, 1, 100000),
+  publicRateWindowSeconds: () => int('MICRXN_PUBLIC_RATE_WINDOW_SECONDS', 60, 1, 3600),
   fileTokenTtlSeconds: () => int('MICRXN_FILE_TOKEN_TTL_SECONDS', 120, 10, 300),
 };

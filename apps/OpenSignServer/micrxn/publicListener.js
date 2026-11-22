@@ -7,6 +7,7 @@
 // The full API stays on the INTERNAL listener, which must not be published.
 import express from 'express';
 import fs from 'node:fs';
+import { config } from './config.js';
 
 const routes = JSON.parse(fs.readFileSync(new URL('./publicRoutes.json', import.meta.url), 'utf8'));
 const FORBIDDEN_HEADERS = ['x-parse-master-key', 'x-parse-maintenance-key', 'x-micrxn-internal', 'x-micrxn-bootstrap', 'x-http-method-override'];
@@ -14,6 +15,27 @@ const FORBIDDEN_BODY_KEYS = ['_MasterKey', '_MaintenanceKey', '_masterKey', 'boo
 const SAFE_SEGMENT = /^[A-Za-z0-9._@~-]+(?:\/[A-Za-z0-9._@~-]+)*$/;
 
 const notFound = res => res.status(404).json({ error: 'not found' });
+
+// Per-address budget for the routes an attacker would hammer: link-token
+// resolution and one-time-code request/verification. This is in addition to
+// the per-code attempt lockout. Fixed window, in memory (single process).
+const hits = new Map();
+function overBudget(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const address = forwarded || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = config.publicRateWindowSeconds() * 1000;
+  let entry = hits.get(address);
+  if (!entry || now - entry.start >= windowMs) {
+    entry = { start: now, count: 0 };
+    hits.set(address, entry);
+  }
+  entry.count += 1;
+  if (hits.size > 50000) {
+    for (const [key, value] of hits) if (now - value.start >= windowMs) hits.delete(key);
+  }
+  return entry.count > config.publicRateLimit();
+}
 
 export function createPublicApp(innerApp, mountPath) {
   const mount = mountPath.replace(/\/+$/, '');
@@ -42,6 +64,10 @@ export function createPublicApp(innerApp, mountPath) {
     }
     const route = match(req.method, req.path);
     if (!route) return notFound(res);
+    if (route.rateLimited && overBudget(req)) {
+      res.set('Retry-After', String(config.publicRateWindowSeconds()));
+      return res.status(429).json({ error: 'too many requests' });
+    }
     req.micrxnPublicRoute = route;
     return next();
   });

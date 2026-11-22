@@ -1,13 +1,15 @@
+// Fork change: account lookups need an authenticated session (this function
+// is reachable on the public listener; it used to answer by e-mail to anyone).
 async function getUserDetails(request) {
   const reqEmail = request.params.email;
-  if (reqEmail || request.user) {
+  if (request.user || request.master) {
     try {
       const userId = request.params.userId;
       const userQuery = new Parse.Query('contracts_Users');
       if (reqEmail) {
         userQuery.equalTo('Email', reqEmail);
       } else {
-        const email = request.user.get('email');
+        const email = request.user?.get('email') || '';
         userQuery.equalTo('Email', email);
       }
       userQuery.include('TenantId');

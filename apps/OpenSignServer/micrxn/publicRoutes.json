@@ -1,20 +1,23 @@
 {
-  "description": "Routes reachable on the PUBLIC listener. Paths are relative to the Parse mount (PARSE_MOUNT). Anything not listed answers 404 there. 'bodyMethod' is the only value of the Parse SDK '_method' override accepted for that route.",
+  "description": "Routes reachable on the PUBLIC listener. Paths are relative to the Parse mount (PARSE_MOUNT). Anything not listed answers 404 there. 'bodyMethod' is the only value of the Parse SDK '_method' override accepted for that route. 'rateLimited' routes share a per-address request budget.",
   "exact": [
     {
       "method": "POST",
       "path": "/functions/resolvesignlink",
-      "why": "resolve the per-signer link token"
+      "why": "resolve the per-signer link token",
+      "rateLimited": true
     },
     {
       "method": "POST",
       "path": "/functions/SendOTPMailV1",
-      "why": "request the one-time code"
+      "why": "request the one-time code",
+      "rateLimited": true
     },
     {
       "method": "POST",
       "path": "/functions/AuthLoginAsMail",
-      "why": "exchange link token + code for a session"
+      "why": "exchange link token + code for a session",
+      "rateLimited": true
     },
     {
       "method": "POST",

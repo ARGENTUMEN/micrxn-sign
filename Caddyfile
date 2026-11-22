@@ -1,11 +1,30 @@
-# Fork change: the reverse proxy forwards browser traffic to the server's
-# PUBLIC listener (port 8081, allowlisted signer routes only). The INTERNAL
-# listener (port 8080: full Parse API, service API, health) is not proxied
-# here and must not be published.
+# Fork change: browsers reach only the server's PUBLIC listener (port 8081),
+# and only on the allowlisted signer routes. The INTERNAL listener (port
+# 8080: full Parse API, service API, health) is not proxied here and must not
+# be published.
 {$HOST_URL} {
-    reverse_proxy client:3000
-    handle_path /api/* {
+    # Signer routes (the same list as apps/OpenSignServer/micrxn/publicRoutes.json).
+    # Anything else under /api is answered 404 here, before it reaches the server.
+    @signer_post {
+        method POST
+        path /api/app/functions/resolvesignlink /api/app/functions/SendOTPMailV1 /api/app/functions/AuthLoginAsMail /api/app/functions/getDocument /api/app/functions/getUserDetails /api/app/functions/gettenant /api/app/functions/triggerevent /api/app/functions/signPdf /api/app/functions/declinedoc /api/app/users/me
+    }
+    @signer_get {
+        method GET
+        path /api/app/users/me /api/app/micrxn-sign/version /api/app/files/*
+    }
+    handle @signer_post {
+        uri strip_prefix /api
         reverse_proxy server:8081
-            rewrite * {uri}
+    }
+    handle @signer_get {
+        uri strip_prefix /api
+        reverse_proxy server:8081
+    }
+    handle /api/* {
+        respond "{\"error\":\"not found\"}" 404
+    }
+    handle {
+        reverse_proxy client:3000
     }
 }
