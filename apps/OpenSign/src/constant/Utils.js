@@ -2653,16 +2653,20 @@ export const placeholderHeight = (pos) => {
 };
 
 //function for getting contracts_contactbook details
+// Fork change: the signer's own contact is read through the `getcontact`
+// cloud function (session and ownership checked by the server) instead of a
+// generic class query, so the signing page needs no /classes route.
 export const contactBook = async (objectId) => {
   try {
-    const url = `${localStorage.getItem("baseUrl")}classes/contracts_Contactbook?where={"objectId":"${objectId}"}`;
+    const url = `${localStorage.getItem("baseUrl")}functions/getcontact`;
     const headers = {
       "Content-Type": "application/json",
       "X-Parse-Application-Id": localStorage.getItem("parseAppId"),
       "X-Parse-Session-Token": localStorage.getItem("accesstoken")
     };
-    const axiosRes = await axios.get(url, { headers });
-    const result = axiosRes?.data?.results;
+    const axiosRes = await axios.post(url, { contactId: objectId }, { headers });
+    const contact = axiosRes?.data?.result;
+    const result = contact?.objectId ? [contact] : [];
     return result;
   } catch (error) {
     console.error("contracts_Contactbook error", err);

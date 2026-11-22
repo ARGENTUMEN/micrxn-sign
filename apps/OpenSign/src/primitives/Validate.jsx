@@ -20,10 +20,8 @@ const Validate = () => {
             )
           );
           // Use the session token to validate the user
-          const userQuery = new Parse.Query(Parse.User);
-          const user = await userQuery.get(userDetails?.objectId, {
-            sessionToken: localStorage.getItem("accesstoken")
-          });
+          // Fork change: validated against /users/me, not a class query.
+          const user = await Parse.User.me(localStorage.getItem("accesstoken"));
           if (user) {
             setIsUserValid(true);
           } else {

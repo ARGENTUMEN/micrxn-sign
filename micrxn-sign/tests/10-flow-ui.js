@@ -66,7 +66,7 @@ async function signInBrowser(browser, who, link, email, fieldKey, externalHosts)
   } catch (e) {
     console.log(`   [${who}] ERROR ${e.message.slice(0, 300)}`);
     await shot('99-error');
-    return { signStatus, error: e.message, failed };
+    return { signStatus, error: e.message, failed, sourceLink: await page.locator('[data-testid="source-code-link"] a').getAttribute('href').catch(() => null), pageText: await page.locator('body').innerText().catch(() => '') };
   } finally {
     await ctx.close();
   }

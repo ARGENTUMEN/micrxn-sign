@@ -56,7 +56,7 @@ const pfn = (label, name, params, headers = {}) => pub(label, 'POST', `/function
   check('EXPOSE-CTRL', 'the same routes answer on the internal listener (authenticated ones with 2xx)', rows.every(r => r.ok), rows.filter(r => !r.ok).map(r => `${r.label}=${r.internal}`).join(','));
   // an attacker who knows only the (public) application id
   const anon = [];
-  for (const name of ['getDocument', 'getUserDetails', 'gettenant', 'triggerevent', 'signPdf', 'declinedoc']) {
+  for (const name of ['getDocument', 'getUserDetails', 'getcontact', 'gettenant', 'triggerevent', 'signPdf', 'declinedoc']) {
     const r = await pfn(`PUBLIC ${name} with the app id only`, name, { email: 'admin@example.test', docId: 'AAAAAAAAAA', userId: 'AAAAAAAAAA', contactId: 'AAAAAAAAAA', event: 'viewed', body: { objectId: 'AAAAAAAAAA' } });
     const text = JSON.stringify(r.json || {});
     anon.push({ name, ok: (r.status >= 400 || /error|not found|User not found|{}|does not exist/i.test(text)) && !/sessionToken|objectId":"|Email|URL/.test(text), text: text.slice(0, 60) });

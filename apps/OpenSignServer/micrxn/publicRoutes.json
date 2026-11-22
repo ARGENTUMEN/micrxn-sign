@@ -42,6 +42,11 @@
     },
     {
       "method": "POST",
+      "path": "/functions/getcontact",
+      "why": "signing page reads the signer's own contact record"
+    },
+    {
+      "method": "POST",
       "path": "/functions/gettenant",
       "why": "signing page reads sender presentation settings"
     },

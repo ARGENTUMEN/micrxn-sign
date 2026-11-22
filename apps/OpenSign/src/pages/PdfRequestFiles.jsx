@@ -675,11 +675,10 @@ function PdfRequestFiles(
     if (isEnableOTP) {
       try {
         if (!currentUser?.emailVerified) {
-          const userQuery = new Parse.Query(Parse.User);
-          const getUser = await userQuery.get(currentUser?.objectId, {
-            sessionToken:
-              currentUser?.sessionToken || localStorage.getItem("accesstoken")
-          });
+          // Fork change: the session's own user is read from /users/me.
+          const getUser = await Parse.User.me(
+            currentUser?.sessionToken || localStorage.getItem("accesstoken")
+          );
           if (getUser) {
             currentUser = JSON.parse(JSON.stringify(getUser));
           }
