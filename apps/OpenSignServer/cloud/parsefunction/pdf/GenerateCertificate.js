@@ -70,6 +70,8 @@ export default async function GenerateCertificate(docDetails) {
   const OriginIp = docDetails?.OriginIp || '';
   const company = docDetails?.ExtUserPtr?.Company || '';
   const documentHash = docDetails?.DocumentHash || '';
+  // Fork change: SHA-256 of the original bytes sealed at creation.
+  const originalSha256 = docDetails?.OriginalSha256 || '';
   const createdAt = docDetails?.DocSentAt?.iso || docDetails.createdAt;
   const createdAtperTimezone = formatDateStr(createdAt, DateFormat, timezone, Is12Hr);
   const IsEnableOTP = docDetails?.IsEnableOTP || false;
@@ -215,7 +217,26 @@ export default async function GenerateCertificate(docDetails) {
     });
   }
 
-  const organizationY = documentHash ? 650 : 670;
+  const originalHashY = documentHash ? 650 : 670;
+  if (originalSha256) {
+    page.drawText('Original hash (sha256) :', {
+      x: 30,
+      y: originalHashY,
+      size: text,
+      font: timesRomanFont,
+      color: textKeyColor,
+    });
+
+    page.drawText(originalSha256, {
+      x: 170,
+      y: originalHashY,
+      size: text,
+      font: timesRomanFont,
+      color: textValueColor,
+    });
+  }
+
+  const organizationY = originalSha256 ? originalHashY - 20 : originalHashY;
   const createdOnY = organizationY - 20;
   const completedOnY = createdOnY - 20;
   const signersY = completedOnY - 20;
