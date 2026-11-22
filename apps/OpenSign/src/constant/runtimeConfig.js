@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "./productName";
 import { z } from "zod";
 // Fork change: an openly licensed font shipped with pdfjs-dist is bundled and
 // used for PDF text instead of a font downloaded from a third-party CDN.
@@ -57,7 +58,7 @@ const googleTagManagerId = z
 export const OPEN_SIGN_RUNTIME_CONFIG = Object.freeze({
   schemaVersion: 1,
   brandKey: "opensign",
-  productName: "OpenSign™",
+  productName: PRODUCT_NAME,
   metaDescription: "",
   environment: "production",
   region: "global",
@@ -355,8 +356,8 @@ const createRuntimeConfigSchema = (
       brandKey: withFallback(slug, "opensign").default("opensign"),
       productName: withFallback(
         z.string().trim().min(1).max(80),
-        "OpenSign™"
-      ).default("OpenSign™"),
+        PRODUCT_NAME
+      ).default(PRODUCT_NAME),
       metaDescription: withFallback(z.string().trim().max(240), "").default(""),
       environment: withFallback(slug, "production").default("production"),
       region: withFallback(slug, "global").default("global"),

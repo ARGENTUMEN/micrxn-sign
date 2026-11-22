@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../constant/productName";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { PDFDocument } from "pdf-lib";
 import "../styles/signature.css";
@@ -86,7 +87,7 @@ function PdfRequestFiles(
   const defaultSignImg = useSelector((state) => state.widget.defaultSignImg);
   const myInitial = useSelector((state) => state.widget.myInitial);
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const [pdfDetails, setPdfDetails] = useState([]);
   const [signedSigners, setSignedSigners] = useState([]);
   const [unsignedSigners, setUnSignedSigners] = useState([]);

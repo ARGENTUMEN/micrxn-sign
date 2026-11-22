@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../constant/productName";
 import { useTranslation } from "react-i18next";
 import { formatDateToDdMmmYyyy } from "../constant/Utils";
 import SignerCell from "./SignerCell";
@@ -37,8 +38,8 @@ export const RenderReportCell = ({
 }) => {
   const { t } = useTranslation();
   const appName =
-    "OpenSign™";
-  const drivename = appName === "OpenSign™" ? "OpenSign™" : "";
+    PRODUCT_NAME;
+  const drivename = appName === PRODUCT_NAME ? PRODUCT_NAME : "";
   switch (col) {
     case "Sr.No":
       return (

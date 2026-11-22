@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../../constant/productName";
 import React, { useEffect, useRef, useState } from "react";
 import CreateFolder from "./CreateFolder";
 import useFolderPagination from "../../../hook/useFolderPagination";
@@ -8,8 +9,8 @@ import { useTranslation } from "react-i18next";
 
 const SelectFolder = ({ required, onSuccess, folderCls, isReset }) => {
   const appName =
-    "OpenSign™";
-  const drivename = appName === "OpenSign™" ? "OpenSign™" : "";
+    PRODUCT_NAME;
+  const drivename = appName === PRODUCT_NAME ? PRODUCT_NAME : "";
   const { t } = useTranslation();
   const [isOpen, SetIsOpen] = useState(false);
   const [clickFolder, setClickFolder] = useState("");

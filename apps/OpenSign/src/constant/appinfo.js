@@ -1,4 +1,5 @@
-import logo from "../assets/images/logo.png";
+// Fork change: a neutral wordmark replaces the upstream logo image.
+import { PRODUCT_LOGO as logo } from "./productName";
 import { getEnv } from "./Utils";
 import { getRuntimeConfig } from "./runtimeConfig";
 import { hasExplicitRuntimeConfig } from "./deploymentRuntime";

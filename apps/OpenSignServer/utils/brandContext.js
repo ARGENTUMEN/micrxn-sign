@@ -73,12 +73,13 @@ export function resolveDeploymentBrand(env = process.env) {
     deploymentProfile && Object.hasOwn(env, key) ? env[key] : env[key] || fallback;
   const configuredBrandKey = cleanText(env.APP_BRAND_KEY, '', 80).toLowerCase();
   const brandKey = normalizeBrandKey(configuredBrandKey || deploymentProfile?.brandKey);
-  const isOpenSign = brandKey === 'opensign';
-  const productName = cleanText(
-    env.APP_NAME,
-    cleanText(profile?.productName, isOpenSign ? OPEN_SIGN_NAME : brandKey, 80),
-    80
-  );
+  // Fork change: the product is presented under a neutral name taken from
+  // MICRXN_PRODUCT_NAME (default "MICRXN Sign"). The upstream name, logo,
+  // contact addresses and links are used only if an operator explicitly
+  // configures the upstream product name.
+  const forkProductName = cleanText(env.MICRXN_PRODUCT_NAME, 'MICRXN Sign', 80);
+  const productName = cleanText(env.APP_NAME, cleanText(profile?.productName, forkProductName, 80), 80);
+  const isOpenSign = brandKey === 'opensign' && productName === OPEN_SIGN_NAME;
   const explicitEmailLogo = parseHttpUrl(
     configured('APP_EMAIL_LOGO_URL', profile?.assets?.emailLogoUrl)
   );

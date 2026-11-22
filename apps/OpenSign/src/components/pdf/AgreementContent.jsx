@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../constant/productName";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import ModalUi from "../../primitives/ModalUi";
@@ -5,7 +6,7 @@ import ModalUi from "../../primitives/ModalUi";
 function AgreementContent(props) {
   const { t } = useTranslation();
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const h2Style = "text-base-content font-medium text-lg";
   const ulStyle = "list-disc px-4 py-3";
   const handleOnclick = () => {
@@ -99,16 +100,8 @@ function AgreementContent(props) {
               <span className="mt-2">
                 {t("term-cond-p29", { appName: appName })}
               </span>
-              <a
-                href="www.opensignlabs.com"
-                target="_blank"
-                className="text-blue-700 cursor-pointer"
-              >
-                www.opensignlabs.com
-              </a>
-
-              <span>{t("term-cond-p30")}</span>
-              <span className="font-medium"> support@opensignlabs.com </span>
+              {/* Fork change: questions go to whoever sent the document. */}
+              <span className="font-medium"> the sender of this document.</span>
           <hr className="bg-[#9f9f9f] w-full my-[15px]" />
           <div className="mt-6 flex justify-start gap-2">
             <button

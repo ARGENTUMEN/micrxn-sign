@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../constant/productName";
 import React, { useState, useEffect, useRef } from "react";
 import pad from "../../assets/images/pad.svg";
 import recreatedoc from "../../assets/images/recreatedoc.png";
@@ -44,7 +45,7 @@ const DocumentsReport = (props) => {
   const titleRef = useRef(null);
   const titleElement = useElSize(titleRef);
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();

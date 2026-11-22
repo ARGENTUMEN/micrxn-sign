@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../constant/productName";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { lazyWithRetry, withSessionValidation } from "../utils";
 import "../styles/opensigndrive.css";
@@ -34,8 +35,8 @@ const AppLoader = () => {
 };
 function Opensigndrive() {
   const appName =
-    "OpenSign™";
-  const drivename = appName === "OpenSign™" ? "OpenSign™" : "";
+    PRODUCT_NAME;
+  const drivename = appName === PRODUCT_NAME ? PRODUCT_NAME : "";
   const { t } = useTranslation();
   const navigate = useNavigate();
   const scrollRef = useRef(null);

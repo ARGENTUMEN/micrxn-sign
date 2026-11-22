@@ -1,11 +1,12 @@
+import { PRODUCT_NAME } from "../../constant/productName";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 import { NavLink } from "react-router";
 
 const Menu = ({ item, isOpen, closeSidebar }) => {
   const appName =
-    "OpenSign™";
-  const drivename = appName === "OpenSign™" ? "OpenSign™" : "";
+    PRODUCT_NAME;
+  const drivename = appName === PRODUCT_NAME ? PRODUCT_NAME : "";
   const { t } = useTranslation();
   const { selectedMenu } = useSelector((state) => state.sidebar);
 

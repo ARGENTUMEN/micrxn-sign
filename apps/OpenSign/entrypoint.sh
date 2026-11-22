@@ -19,6 +19,7 @@ const runtimeKeys = [
   "REACT_APP_EIDEASY_CLIENT_ID",
   "REACT_APP_EIDEASY_BASE_URL",
   "REACT_APP_SOURCE_CODE_URL",
+  "REACT_APP_PRODUCT_NAME",
 ];
 
 const deploymentProfileFiles = Object.freeze({

@@ -1,8 +1,9 @@
+import { PRODUCT_NAME } from "./productName";
 import { getRuntimeConfig } from "./runtimeConfig";
 
-const OPEN_SIGN_NAME = "OpenSign™";
-const OPEN_SIGN_EMAIL_LOGO =
-  "https://qikinnovation.ams3.digitaloceanspaces.com/logo.png";
+const OPEN_SIGN_NAME = PRODUCT_NAME;
+// Fork change: no upstream logo is embedded in e-mails.
+const OPEN_SIGN_EMAIL_LOGO = "";
 const OPEN_SIGN_EMAIL_ACCENT = "#47a3ad";
 
 function resolveEmailLogoUrl(logoUrl, appUrl) {

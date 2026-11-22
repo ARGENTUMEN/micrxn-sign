@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../constant/productName";
 import { useEffect, useState } from "react";
 import Parse from "parse";
 import { useDispatch } from "react-redux";
@@ -22,7 +23,7 @@ import SelectLanguage from "../components/pdf/SelectLanguage";
 
 function Login() {
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();

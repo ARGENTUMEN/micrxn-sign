@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../constant/productName";
 import {
   useState,
   useRef,
@@ -31,7 +32,7 @@ const EditTemplate = ({
   isAddYourSelfCheckbox,
 }) => {
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const { t } = useTranslation();
   const inputFileRef = useRef(null);
   const [formData, setFormData] = useState({

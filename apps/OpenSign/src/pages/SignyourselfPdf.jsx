@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../constant/productName";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { PDFDocument } from "pdf-lib";
 import "../styles/signature.css";
@@ -87,7 +88,7 @@ function SignYourSelf() {
   const { scrollRef } = useScroll();
   const isShowModal = useSelector((state) => state.widget.isShowModal);
   const appName =
-    "OpenSign™";
+    PRODUCT_NAME;
   const divRef = useRef(null);
   const nodeRef = useRef(null);
   const pdfRef = useRef();

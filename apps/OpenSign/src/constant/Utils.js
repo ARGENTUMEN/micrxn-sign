@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "./productName";
 import axios from "axios";
 import { getErrorMessage, isCreditQuotaError } from "../utils/creditErrors";
 import moment from "moment";
@@ -1523,7 +1524,7 @@ export const addInitialData = (signerPos, setXyPosition, value, userId) => {
 
 //function for embed document id
 export const embedDocId = async (pdfOriginalWH, pdfDoc, documentId) => {
-  const appName = "OpenSign™";
+  const appName = PRODUCT_NAME;
   // `fontBytes` is used to embed custom font in pdf
   const pdfFontUrl = getRuntimePdfFontUrl();
   if (!pdfFontUrl) throw new Error("A PDF font URL is required.");
@@ -2864,11 +2865,11 @@ export const getAppLogo = async () => {
     if (tenant) {
       const resolvedFavicon =
         tenant?.favicon || tenant?.logo || appInfo.fev_Icon;
-      localStorage.setItem("appname", "OpenSign™");
+      localStorage.setItem("appname", PRODUCT_NAME);
       localStorage.setItem("favicon", appInfo.fev_Icon);
       persistBrandPresentation(
         {
-          appName: tenant?.appname || "OpenSign™",
+          appName: tenant?.appname || PRODUCT_NAME,
           logo: tenant?.logo || appInfo.applogo,
           favicon: resolvedFavicon
         },
@@ -3151,7 +3152,7 @@ export const handleToPrint = async (event, setIsDownloading, pdfDetails) => {
 };
 const downloadCertificate = async (certificate, isZip, asBlob) => {
   try {
-    const appName = "OpenSign™";
+    const appName = PRODUCT_NAME;
     const certificateUrl = certificate;
     if (isZip) {
       return certificateUrl;
