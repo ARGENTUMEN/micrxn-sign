@@ -53,6 +53,26 @@ export async function guardDocumentSave(request) {
     }
   }
 
+  // Completion is final, for everyone including server code: the signed
+  // file, its hash, the audit trail and (once stored) the certificate of a
+  // completed document never change again.
+  if (original?.get('IsCompleted') === true) {
+    for (const key of ['IsCompleted', 'DocumentHash', 'AuditTrail', 'CompletedAt']) {
+      if (object.dirty(key)) throw forbidden(`"${key}" of a completed document is immutable.`);
+    }
+    if (bareFileUrl(object.get('SignedUrl')) !== bareFileUrl(original.get('SignedUrl'))) {
+      throw forbidden('The signed file of a completed document is immutable.');
+    }
+    if (object.dirty('SignedUrl')) object.set('SignedUrl', original.get('SignedUrl'));
+    for (const key of ['CertificateUrl', 'CertificateSha256']) {
+      const before = original.get(key);
+      if (before && bareFileUrl(object.get(key)) !== bareFileUrl(before)) {
+        throw forbidden('The certificate of a completed document is immutable.');
+      }
+      if (before && object.dirty(key)) object.set(key, before);
+    }
+  }
+
   // Sealing: the first time a document is saved with a stored file, the
   // server hashes those bytes itself. From then on neither the hash nor the
   // file the document points at can change, not even with the master key.
