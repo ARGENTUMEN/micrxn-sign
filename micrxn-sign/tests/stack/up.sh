@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Starts the isolated test stack. Usage: up.sh <server-image> <client-image>
 # No port is published; the network is internal. Secrets are read from the
 # env file named by FK_ENV_FILE and are never printed.

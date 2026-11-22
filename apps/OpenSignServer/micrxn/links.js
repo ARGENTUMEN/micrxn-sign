@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: per-signer signing links carrying an unguessable token.
 // Only a hash of the token is stored; the token itself is re-derivable by the
 // server from a per-link nonce and a secret key.

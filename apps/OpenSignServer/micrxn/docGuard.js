@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: what may change on a document, and sealing of the
 // original bytes.
 import { bareFileUrl, fileNameFromUrl, readStoredFile } from './files.js';

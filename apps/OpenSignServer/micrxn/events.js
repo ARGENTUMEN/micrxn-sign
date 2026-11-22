@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: outbound webhooks.
 // Each state change is recorded once (stable eventId) and delivered to the
 // configured URL with an HMAC signature; failed deliveries are retried with

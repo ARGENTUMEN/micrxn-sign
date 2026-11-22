@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: the status snapshot a backend reads.
 import { isExpired, participantPlaceholders, placeholderSignerId } from './actors.js';
 import { isoMs } from './util.js';

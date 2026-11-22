@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Runs inside the helper container: database, mail sink, reverse proxy and
 # webhook listener as plain processes, so the whole test stack needs only
 # three containers (server, client, helper).

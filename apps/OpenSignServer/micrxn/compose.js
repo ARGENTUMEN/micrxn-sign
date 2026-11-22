@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: server-side composition of the signed document.
 //
 // The document that gets signed is built by the server from exactly two

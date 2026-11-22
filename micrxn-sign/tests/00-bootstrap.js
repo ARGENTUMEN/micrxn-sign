@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Bootstrap of the first administrator, and the checks around it.
 'use strict';
 const L = require('./lib.js');

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fork addition: the product is presented under a neutral name. It can be
 // set at runtime with REACT_APP_PRODUCT_NAME; the default is "MICRXN Sign".
 export const PRODUCT_NAME =

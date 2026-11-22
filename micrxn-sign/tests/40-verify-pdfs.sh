@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Verifies downloaded artefacts with poppler (pdfsig, pdftotext).
 # Usage: 40-verify-pdfs.sh <evidence-dir>
 E="${1:-/evidence}"; fail=0

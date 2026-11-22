@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: contacts created on behalf of an account owner.
 import { normalizeEmail, pointer, randomUnusablePassword } from './util.js';
 

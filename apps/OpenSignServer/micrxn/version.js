@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: which source this server was built from.
 // MICRXN_SIGN_COMMIT is baked into the image at build time; the public
 // version endpoint and the source links in e-mails are derived from it.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Honest end-to-end flow: the document is created through the service API
 // (three identical requests, one document) and both signers sign in the web
 // UI, driven by a headless browser that has no route interception and no

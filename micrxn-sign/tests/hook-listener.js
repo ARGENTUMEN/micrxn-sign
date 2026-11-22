@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork test suite: webhook receiver.
 // Verifies X-Micrxn-Sign-Signature (t=<unix ms>,v1=<hex HMAC-SHA256(secret, t + "." + rawBody)>),
 // logs every delivery, and answers 503 to the first delivery of every event

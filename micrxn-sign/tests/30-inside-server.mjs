@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Runs INSIDE the server container (docker exec), where the master key is
 // honoured (loopback). Checks what cannot be observed from outside: codes are
 // stored hashed, fork classes are closed to clients, sealed originals match.

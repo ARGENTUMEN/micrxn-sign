@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: small shared helpers.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 

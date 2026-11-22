@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: one-time codes.
 // 6 digits from the system CSPRNG, stored only as a keyed hash, single use,
 // short expiry, bounded attempts with lockout. Codes are never logged.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: who is acting. The acting party is always derived from
 // the authenticated session, never from identifiers supplied in the request.
 import { pointer } from './util.js';

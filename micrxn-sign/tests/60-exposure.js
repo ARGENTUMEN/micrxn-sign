@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Exposure: the PUBLIC listener serves only the allowlisted signer routes.
 // Every other Parse route answers 404 there, while the same route answers on
 // the INTERNAL listener when properly authenticated (positive control).

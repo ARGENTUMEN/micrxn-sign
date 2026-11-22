@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Checks the webhook deliveries recorded by hook-listener.js.
 'use strict';
 const fs = require('node:fs');

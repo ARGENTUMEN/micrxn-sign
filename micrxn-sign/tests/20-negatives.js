@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Negative tests. Every case that was accepted by stock v3.2.0 must now be
 // refused; each one is paired with a positive control on the same fixture.
 'use strict';

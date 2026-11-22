@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: stored-file access. A file is served only to a request
 // that carries a short-lived token bound to that exact file name, or to the
 // server itself.

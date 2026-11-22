@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: class-level permissions are declared here, in code, and
 // enforced at every start.
 //

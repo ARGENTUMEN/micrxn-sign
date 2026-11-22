@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: optional invitation e-mail carrying the signing link.
 import sendSystemMail from '../cloud/parsefunction/sendSystemMail.js';
 import { escapeHtml, renderDocumentEmail, resolveBrandContext } from '../utils/brandContext.js';

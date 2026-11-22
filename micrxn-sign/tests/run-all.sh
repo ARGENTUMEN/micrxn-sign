@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Runs the whole suite against a started stack (see stack/up.sh).
 # FK_PDF_IMAGE must name an image that has poppler-utils (pdfsig, pdftotext).
 set -u

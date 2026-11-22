@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Restart tests (run on the Docker host against a started stack):
 #  1. webhook durability: a delivery queued while the receiver is down is
 #     still delivered, once, after the server container is restarted;

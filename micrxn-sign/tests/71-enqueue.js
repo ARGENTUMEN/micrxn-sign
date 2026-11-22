@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Part of 70-restart.sh: creates a document while the webhook receiver is down.
 'use strict';
 const L = require('./lib.js');

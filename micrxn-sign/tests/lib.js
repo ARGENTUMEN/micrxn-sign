@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork test suite: shared helpers. No secrets live in this
 // file; they are read from the environment.
 'use strict';

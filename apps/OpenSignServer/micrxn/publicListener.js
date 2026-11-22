@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: the PUBLIC listener.
 //
 // Parse Server exposes a large generic REST API. Only the handful of routes

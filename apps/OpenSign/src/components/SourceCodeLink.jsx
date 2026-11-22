@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fork addition (AGPL-3.0 section 13): every page, including the pages a
 // signer sees, offers a link to the Corresponding Source of the running
 // version. The server reports the commit it was built from; when it is known

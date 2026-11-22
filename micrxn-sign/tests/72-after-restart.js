@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Part of 70-restart.sh: after the server restart and with the receiver back,
 // the delivery that was pending in the database arrives, once.
 'use strict';

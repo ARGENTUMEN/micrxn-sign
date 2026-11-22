@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: runtime configuration read from the environment.
 // Only names are documented here; values never appear in logs.
 import { createHmac } from 'node:crypto';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fork addition: creates the application's database user on first start.
 // It can read and write its own database and nothing else. The password
 // comes from the environment (MONGO_APP_PASSWORD); it is not stored here.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // MICRXN Sign fork: service API for a backend (no end-user session).
 //
 // Mounted by the server at /micrxn/v1. Every request must carry
