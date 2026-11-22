@@ -24,6 +24,7 @@ import { startEventWorker } from './micrxn/events.js';
 import { createServiceRouter } from './micrxn/serviceApi.js';
 import { versionInfo } from './micrxn/version.js';
 import { createPublicApp } from './micrxn/publicListener.js';
+import { clientAddress } from './micrxn/net.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -185,22 +186,15 @@ app.use(function (req, res, next) {
   req.headers['public_url'] = publicUrl;
   next();
 });
+// Fork change: the address recorded in audit trails comes from the TCP peer,
+// or from X-Forwarded-For only when the peer is a configured trusted proxy
+// (MICRXN_TRUSTED_PROXIES). See micrxn/net.js.
 function getUserIP(request) {
-  // Fork change: CF-Connecting-IP is client-controlled unless Cloudflare is
-  // really in front; it is used only when explicitly trusted.
-  const cloudflareIp = micrxnConfig.trustCfConnectingIp()
-    ? request.headers['cf-connecting-ip']
-    : undefined;
-  if (typeof cloudflareIp === 'string' && cloudflareIp.trim()) {
-    return cloudflareIp.trim();
+  if (micrxnConfig.trustCfConnectingIp()) {
+    const cloudflareIp = request.headers['cf-connecting-ip'];
+    if (typeof cloudflareIp === 'string' && cloudflareIp.trim()) return cloudflareIp.trim();
   }
-
-  const forwardedFor = request.headers['x-forwarded-for'];
-  if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
-    return forwardedFor.split(',')[0].trim();
-  }
-
-  return request.socket?.remoteAddress || '';
+  return clientAddress(request);
 }
 
 // Fork change: stored files are served only with a short-lived token bound

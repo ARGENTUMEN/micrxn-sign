@@ -36,6 +36,11 @@ export const config = {
       .filter(Boolean);
     return list.length > 0 ? list : ['127.0.0.1', '::1'];
   },
+  trustedProxies: () =>
+    raw('MICRXN_TRUSTED_PROXIES')
+      .split(',')
+      .map(x => x.trim())
+      .filter(Boolean),
   allowPublicSignup: () => bool('MICRXN_ALLOW_PUBLIC_SIGNUP', false),
   allowLegacySignLinks: () => bool('MICRXN_ALLOW_LEGACY_SIGN_LINKS', false),
   trustCfConnectingIp: () => bool('MICRXN_TRUST_CF_CONNECTING_IP', false),

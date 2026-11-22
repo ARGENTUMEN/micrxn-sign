@@ -8,6 +8,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import { config } from './config.js';
+import { clientAddress } from './net.js';
 
 const routes = JSON.parse(fs.readFileSync(new URL('./publicRoutes.json', import.meta.url), 'utf8'));
 const FORBIDDEN_HEADERS = ['x-parse-master-key', 'x-parse-maintenance-key', 'x-micrxn-internal', 'x-micrxn-bootstrap', 'x-http-method-override'];
@@ -31,8 +32,7 @@ function parserFor(limit) {
 // the per-code attempt lockout. Fixed window, in memory (single process).
 const hits = new Map();
 function overBudget(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  const address = forwarded || req.socket?.remoteAddress || 'unknown';
+  const address = clientAddress(req);
   const now = Date.now();
   const windowMs = config.publicRateWindowSeconds() * 1000;
   let entry = hits.get(address);
