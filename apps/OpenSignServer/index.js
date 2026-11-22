@@ -185,7 +185,9 @@ app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ limit: '100mb', extended: true }));
 app.use(function (req, res, next) {
   req.headers['x-real-ip'] = getUserIP(req);
-  let publicUrl = 'https://' + req?.get('host');
+  // Fork change: links in mail are built from configuration, never from the
+  // Host header of a request.
+  let publicUrl = micrxnConfig.publicAppUrl() || 'https://localhost';
   req.headers['public_url'] = publicUrl;
   next();
 });
