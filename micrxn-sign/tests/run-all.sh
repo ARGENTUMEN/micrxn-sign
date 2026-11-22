@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs the whole suite against a started stack (see stack/up.sh).
+# FK_PDF_IMAGE must name an image that has poppler-utils (pdfsig, pdftotext).
+set -u
+P="${FK_PREFIX:-msign-test}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; HERE="$(cd "$(dirname "$0")" && pwd)"
+rc=0
+step() { echo "### $1 $(date -u +%FT%TZ)"; shift; "$@" 2>&1 | tee -a "$EVIDENCE/run.log"; }
+step 00-bootstrap docker exec "$P-pw" node /tests/00-bootstrap.js || rc=1
+step 10-flow-ui docker exec "$P-pw" node /tests/10-flow-ui.js || rc=1
+step 20-negatives docker exec "$P-pw" node /tests/20-negatives.js || rc=1
+step 30-inside-server sh -c "docker exec -i $P-server node --input-type=module - < $HERE/30-inside-server.mjs" || rc=1
+step 50-webhooks docker exec "$P-pw" node /tests/50-webhooks.js || rc=1
+# one-time codes must not appear in the server log
+codes="$(docker exec "$P-pw" node -e 'console.log((require("/evidence/state.json").otpCodesSeen||[]).join(" "))')"
+hits=0; for c in $codes; do n="$(docker logs "$P-server" 2>&1 | grep -c -- "$c")"; hits=$((hits + n)); done
+if [ -n "$codes" ] && [ "$hits" -eq 0 ]; then echo "   PASS OTP-LOG no mailed code appears in the server log" | tee -a "$EVIDENCE/run.log"; else echo "   FAIL OTP-LOG codes in server log: $hits" | tee -a "$EVIDENCE/run.log"; rc=1; fi
+if [ -n "${FK_PDF_IMAGE:-}" ]; then
+  docker stop "$P-client" >/dev/null   # keep at most three containers running
+  docker rm -f "$P-pdf" >/dev/null 2>&1
+  step 40-verify-pdfs docker run --name "$P-pdf" --network none --memory 512m --cpus 1 -v "$EVIDENCE":/evidence:ro -v "$HERE":/tests:ro "$FK_PDF_IMAGE" sh /tests/40-verify-pdfs.sh /evidence || rc=1
+fi
+grep -c '   PASS' "$EVIDENCE/run.log" | sed 's/^/passed checks: /'; grep '   FAIL' "$EVIDENCE/run.log" | sed 's/^/FAILED: /'
+exit $rc

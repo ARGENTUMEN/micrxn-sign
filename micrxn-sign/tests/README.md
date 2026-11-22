@@ -1,0 +1,25 @@
+# Test suite of the fork
+
+Rerunnable checks for the hardening in this fork. Secrets come from the
+environment (an env file passed to the containers); none are stored here.
+
+| Script | What it does |
+|---|---|
+| `stack/up.sh <server-image> <client-image>` | starts three containers on an internal network with no published ports: server, client and a helper that runs MongoDB, a mail sink, a reverse proxy, the webhook listener and the tests |
+| `00-bootstrap.js` | first administrator through the bootstrap secret; `addadmin`, `usersignup`, service token and master-key address checks |
+| `10-flow-ui.js` | honest flow: idempotent create through the service API, two signers sign in the web UI with a headless browser (no route interception), status and downloads |
+| `20-negatives.js` | every negative case with its positive control |
+| `30-inside-server.mjs` | run with `docker exec` inside the server: storage-level checks |
+| `40-verify-pdfs.sh` | `pdfsig` / `pdftotext` checks of the downloaded files |
+| `50-webhooks.js` | signature, shape, uniqueness and redelivery of webhooks |
+| `run-all.sh` | runs everything above in order against a started stack |
+| `stack/down.sh` | stops the containers (kept, not removed) |
+
+Environment names used: `MASTER_KEY`, `PASS_PHRASE`, `PFX_BASE64`,
+`TEST_ADMIN_PASSWORD`, `MICRXN_SERVICE_TOKEN`, `MICRXN_BOOTSTRAP_SECRET`,
+`MICRXN_WEBHOOK_SECRET`, `MICRXN_SECRET_KEY`; stack settings `FK_ENV_FILE`,
+`FK_EVIDENCE_DIR`, `FK_AUX_BIN`, `FK_PW_MODULES`, `FK_PREFIX`, `FK_PDF_IMAGE`,
+`FK_SOURCE_CODE_URL`.
+
+The helper container needs `mongod`, `mailpit` and `caddy` binaries in
+`/aux/bin` and the `playwright` package on `NODE_PATH`.
