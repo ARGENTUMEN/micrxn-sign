@@ -7,24 +7,39 @@
     # Anything else under /api is answered 404 here, before it reaches the server.
     @signer_post {
         method POST
-        path /api/app/functions/resolvesignlink /api/app/functions/SendOTPMailV1 /api/app/functions/AuthLoginAsMail /api/app/functions/getDocument /api/app/functions/getUserDetails /api/app/functions/getcontact /api/app/functions/gettenant /api/app/functions/triggerevent /api/app/functions/signPdf /api/app/functions/declinedoc /api/app/users/me
+        path /api/app/functions/resolvesignlink /api/app/functions/SendOTPMailV1 /api/app/functions/AuthLoginAsMail /api/app/functions/getDocument /api/app/functions/getUserDetails /api/app/functions/getcontact /api/app/functions/gettenant /api/app/functions/triggerevent /api/app/functions/declinedoc /api/app/users/me
+    }
+    @signer_sign {
+        method POST
+        path /api/app/functions/signPdf
     }
     @signer_get {
         method GET
         path /api/app/users/me /api/app/micrxn-sign/version /api/app/files/*
     }
-    handle @signer_post {
+    # Body caps, as on the server: 16 KB everywhere, 1 MB for the signature upload.
+    handle @signer_sign {
+        request_body {
+            max_size 1MB
+        }
         uri strip_prefix /api
-        reverse_proxy server:8081
+        reverse_proxy {$MICRXN_SERVER_UPSTREAM:server:8081}
+    }
+    handle @signer_post {
+        request_body {
+            max_size 16KB
+        }
+        uri strip_prefix /api
+        reverse_proxy {$MICRXN_SERVER_UPSTREAM:server:8081}
     }
     handle @signer_get {
         uri strip_prefix /api
-        reverse_proxy server:8081
+        reverse_proxy {$MICRXN_SERVER_UPSTREAM:server:8081}
     }
     handle /api/* {
         respond "{\"error\":\"not found\"}" 404
     }
     handle {
-        reverse_proxy client:3000
+        reverse_proxy {$MICRXN_CLIENT_UPSTREAM:client:3000}
     }
 }

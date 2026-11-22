@@ -15,6 +15,16 @@ const FORBIDDEN_BODY_KEYS = ['_MasterKey', '_MaintenanceKey', '_masterKey', 'boo
 const SAFE_SEGMENT = /^[A-Za-z0-9._@~-]+(?:\/[A-Za-z0-9._@~-]+)*$/;
 
 const notFound = res => res.status(404).json({ error: 'not found' });
+const tooLarge = res => res.status(413).json({ error: 'request body too large' });
+// Unauthenticated callers reach these routes, so bodies are capped before
+// anything is buffered or parsed. Only signPdf carries a payload of any size
+// (the signature image, at most 512 KB before base64).
+const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
+const parsers = new Map();
+function parserFor(limit) {
+  if (!parsers.has(limit)) parsers.set(limit, express.json({ type: () => true, limit }));
+  return parsers.get(limit);
+}
 
 // Per-address budget for the routes an attacker would hammer: link-token
 // resolution and one-time-code request/verification. This is in addition to
@@ -68,13 +78,21 @@ export function createPublicApp(innerApp, mountPath) {
       res.set('Retry-After', String(config.publicRateWindowSeconds()));
       return res.status(429).json({ error: 'too many requests' });
     }
+    const cap = route.maxBodyBytes || DEFAULT_MAX_BODY_BYTES;
+    const declared = Number.parseInt(req.headers['content-length'] || '0', 10);
+    if (Number.isFinite(declared) && declared > cap) return tooLarge(res);
     req.micrxnPublicRoute = route;
     return next();
   });
   // The browser SDK posts JSON as text/plain, so the body is parsed whatever
   // its content type; it is inspected before Parse Server ever sees it.
-  app.use(express.json({ type: () => true, limit: '100mb' }));
-  app.use((err, req, res, next) => (err ? res.status(400).json({ error: 'invalid body' }) : next()));
+  app.use((req, res, next) =>
+    parserFor(req.micrxnPublicRoute?.maxBodyBytes || DEFAULT_MAX_BODY_BYTES)(req, res, next)
+  );
+  app.use((err, req, res, next) => {
+    if (!err) return next();
+    return err.type === 'entity.too.large' ? tooLarge(res) : res.status(400).json({ error: 'invalid body' });
+  });
   app.use((req, res, next) => {
     const route = req.micrxnPublicRoute;
     const body = req.body;

@@ -975,7 +975,9 @@ export const signPdfFun = async (
     }
 
     const params = {
-      pdfFile: base64Url,
+      // Fork change: the server composes the document itself and ignores any
+      // PDF sent by a browser, so none is uploaded.
+      pdfFile: "",
       docId: documentId,
       userId: signerObjectId,
       isCustomCompletionMail: isCustomCompletionMail,

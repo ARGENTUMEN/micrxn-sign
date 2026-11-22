@@ -1,5 +1,5 @@
 {
-  "description": "Routes reachable on the PUBLIC listener. Paths are relative to the Parse mount (PARSE_MOUNT). Anything not listed answers 404 there. 'bodyMethod' is the only value of the Parse SDK '_method' override accepted for that route. 'rateLimited' routes share a per-address request budget.",
+  "description": "Routes reachable on the PUBLIC listener. Paths are relative to the Parse mount (PARSE_MOUNT). Anything not listed answers 404 there. 'bodyMethod' is the only value of the Parse SDK '_method' override accepted for that route. 'rateLimited' routes share a per-address request budget. Request bodies are capped at 16 KB, or at 'maxBodyBytes' where a route states one.",
   "exact": [
     {
       "method": "POST",
@@ -58,7 +58,8 @@
     {
       "method": "POST",
       "path": "/functions/signPdf",
-      "why": "submit the signature"
+      "why": "submit the signature",
+      "maxBodyBytes": 1048576
     },
     {
       "method": "POST",
