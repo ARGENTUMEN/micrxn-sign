@@ -19,6 +19,7 @@ import { resolveDeploymentBrand } from './utils/brandContext.js';
 import { SSOAuth } from './auth/authadapter.js';
 import runDbMigrations from './migrationdb/index.js';
 import { fileGuard } from './micrxn/files.js';
+import { config as micrxnConfig } from './micrxn/config.js';
 let fsAdapter;
 
 if (useLocal !== 'true') {
@@ -114,7 +115,9 @@ export const config = {
   maxLimit: 500,
   maxUploadSize: '100mb',
   masterKey: process.env.MASTER_KEY, //Add your master key here. Keep it secret!
-  masterKeyIps: ['0.0.0.0/0', '::/0'], // '::1'
+  // Fork change: the master key is honoured only from the listed addresses
+  // (MICRXN_MASTER_KEY_IPS, default loopback).
+  masterKeyIps: micrxnConfig.masterKeyIps(),
   serverURL: cloudServerUrl, // Don't forget to change to https if needed
   verifyUserEmails: false,
   publicServerURL: process.env.SERVER_URL || cloudServerUrl,
@@ -179,7 +182,11 @@ app.use(function (req, res, next) {
   next();
 });
 function getUserIP(request) {
-  const cloudflareIp = request.headers['cf-connecting-ip'];
+  // Fork change: CF-Connecting-IP is client-controlled unless Cloudflare is
+  // really in front; it is used only when explicitly trusted.
+  const cloudflareIp = micrxnConfig.trustCfConnectingIp()
+    ? request.headers['cf-connecting-ip']
+    : undefined;
   if (typeof cloudflareIp === 'string' && cloudflareIp.trim()) {
     return cloudflareIp.trim();
   }
@@ -187,11 +194,6 @@ function getUserIP(request) {
   const forwardedFor = request.headers['x-forwarded-for'];
   if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
     return forwardedFor.split(',')[0].trim();
-  }
-
-  const realIp = request.headers['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim();
   }
 
   return request.socket?.remoteAddress || '';
@@ -239,12 +241,16 @@ if (!process.env.TESTING) {
   }
   httpServer.listen(port, '0.0.0.0', function () {
     console.log('opensign-server running on port ' + port + '.');
-    const isWindows = process.platform === 'win32';
-    // console.log('isWindows', isWindows);
-    const migrate = isWindows
-      ? `set APPLICATION_ID=${serverAppId}&& set SERVER_URL=${cloudServerUrl}&& set MASTER_KEY=${process.env.MASTER_KEY}&& npx parse-dbtool migrate`
-      : `APPLICATION_ID=${serverAppId} SERVER_URL=${cloudServerUrl} MASTER_KEY=${process.env.MASTER_KEY} npx parse-dbtool migrate`;
-    exec(migrate, (error, stdout, stderr) => {
+    // Fork change: the master key reaches the migration tool through its
+    // environment, not through the command line (visible in the process list).
+    const migrate = 'npx parse-dbtool migrate';
+    const migrateEnv = {
+      ...process.env,
+      APPLICATION_ID: serverAppId,
+      SERVER_URL: cloudServerUrl,
+      MASTER_KEY: process.env.MASTER_KEY,
+    };
+    exec(migrate, { env: migrateEnv }, (error, stdout, stderr) => {
       if (error) {
         console.error(`Error: ${error.message}`);
         return;
