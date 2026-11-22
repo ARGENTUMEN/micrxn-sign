@@ -41,9 +41,10 @@ async function updateUserExceptAdmin(data) {
 // `UpdateExistUserAsAdmin` is used to create admin from exist user records and transfer to org of admin
 export default async function UpdateExistUserAsAdmin(request) {
   const email = request.params.email;
-  const masterkey = request.params.masterkey;
   try {
-    if (masterkey !== process.env.MASTER_KEY) {
+    // Fork change: the master key is never accepted as a function parameter;
+    // the request itself must be a master-key request (loopback only).
+    if (!request.master) {
       throw new Parse.Error(404, 'Invalid master key.');
     }
     const extClsQuery = new Parse.Query('contracts_Users');
