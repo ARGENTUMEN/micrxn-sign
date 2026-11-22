@@ -243,7 +243,7 @@ async function createDocument(req, res) {
     const saved = await doc.save(null, { useMasterKey: true });
     const links = [];
     for (let i = 0; i < contacts.length; i++) {
-      links.push(await createSignLink({ docId: saved.id, contactId: contacts[i].id, email: input.signers[i].email }));
+      links.push(await createSignLink({ docId: saved.id, contactId: contacts[i].id, email: input.signers[i].email, expiresAt: input.expiresAt }));
     }
     row.set('DocId', saved.id);
     row.set('State', 'done');

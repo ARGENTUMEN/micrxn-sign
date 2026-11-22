@@ -4,7 +4,7 @@ const LOCKED = { find: {}, get: {}, count: {}, create: {}, update: {}, delete: {
 
 const CLASSES = {
   micrxn_Otp: { Key: 'String', CodeHash: 'String', ExpiresAt: 'Date', Attempts: 'Number', LockedUntil: 'Date', WindowStart: 'Date', IssuedInWindow: 'Number' },
-  micrxn_SignLink: { TokenHash: 'String', DocId: 'String', ContactId: 'String', Email: 'String', Nonce: 'String' },
+  micrxn_SignLink: { TokenHash: 'String', DocId: 'String', ContactId: 'String', Email: 'String', Nonce: 'String', ExpiresAt: 'Date' },
   micrxn_SignerInput: { DocId: 'String', ContactId: 'String', SignaturePng: 'String', SignatureSha256: 'String', Ip: 'String', UserAgent: 'String', RecordedAt: 'String' },
   micrxn_Idempotency: { KeyHash: 'String', BodySha256: 'String', DocId: 'String', State: 'String' },
   micrxn_Event: { EventId: 'String', DocId: 'String', Type: 'String', EventAt: 'String', RawBody: 'String', Attempts: 'Number', NextAttemptAt: 'Date', DeliveredAt: 'Date', LastStatus: 'String' },
