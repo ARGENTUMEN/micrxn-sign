@@ -256,6 +256,20 @@ if (!process.env.TESTING) {
   publicServer.listen(publicPort, '0.0.0.0', function () {
     console.log('micrxn public listener running on port ' + publicPort + '.');
   });
+  // Fork change: declared permissions and unique indexes are enforced before
+  // either listener accepts a connection.
+  try {
+    await Promise.race([
+      (async () => {
+        await ensureSchemas();
+        await ensureUniqueIndexes();
+      })(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 30000)),
+    ]);
+    console.log('micrxn schemas enforced before listening');
+  } catch (err) {
+    console.error(`micrxn schema setup before listening did not finish (${err?.message}); it runs again right after start`);
+  }
   httpServer.listen(port, '0.0.0.0', function () {
     console.log('opensign-server running on port ' + port + '.');
     // Fork change: the fork's own classes must be locked to the master key

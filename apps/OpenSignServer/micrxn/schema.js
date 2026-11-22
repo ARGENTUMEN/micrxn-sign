@@ -30,8 +30,17 @@ const UPSTREAM_CLASSES = {
   contracts_Contactbook: SESSION_CRUD,
   contracts_Users: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: {}, update: AUTHENTICATED, delete: {}, addField: {} },
   partners_Tenant: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: {}, update: AUTHENTICATED, delete: {}, addField: {} },
+  contracts_Template: SESSION_CRUD,
+  contracts_Signature: SESSION_CRUD,
+  contracts_Organizations: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: {}, update: AUTHENTICATED, delete: {}, addField: {} },
+  contracts_Teams: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: AUTHENTICATED, update: AUTHENTICATED, delete: {}, addField: {} },
+  // No self-service sign-up over REST: users are created by server code only.
+  _User: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: {}, update: AUTHENTICATED, delete: {}, addField: {} },
+  _Role: { find: AUTHENTICATED, get: AUTHENTICATED, count: AUTHENTICATED, create: {}, update: {}, delete: {}, addField: {} },
   defaultdata_Otp: LOCKED,
 };
+// Classes Parse Server manages itself and that are left as they are.
+const PARSE_MANAGED = ['_Session', '_Installation', '_Product', '_PushStatus', '_JobStatus', '_JobSchedule', '_Hooks', '_GlobalConfig', '_Audience', '_Idempotency', '_GraphQLConfig', '_Join'];
 
 const adders = { String: 'addString', Date: 'addDate', Number: 'addNumber' };
 const OPERATIONS = ['find', 'get', 'count', 'create', 'update', 'delete', 'addField'];
@@ -62,6 +71,15 @@ export async function ensureSchemas() {
   const report = {};
   for (const [name, fields] of Object.entries(FORK_CLASSES)) report[name] = await enforce(name, LOCKED, fields);
   for (const [name, declared] of Object.entries(UPSTREAM_CLASSES)) report[name] = await enforce(name, declared, null);
+  // Default deny: a class nobody declared here is closed to client sessions.
+  const all = await Parse.Schema.all();
+  for (const schema of all) {
+    const name = schema.className;
+    if (report[name] || PARSE_MANAGED.some(prefix => name === prefix || name.startsWith('_Join'))) continue;
+    const outcome = await enforce(name, LOCKED, null);
+    if (outcome === 'reset') console.error(`micrxn schema: undeclared class ${name} was closed to clients`);
+    report[name] = outcome === 'reset' ? 'locked' : outcome;
+  }
   for (const [name, outcome] of Object.entries(report)) {
     if (outcome === 'reset') {
       console.error(`micrxn schema drift: class-level permissions of ${name} differed from the declared ones and were reset`);

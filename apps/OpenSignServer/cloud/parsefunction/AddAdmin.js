@@ -79,8 +79,10 @@ async function saveUser(userDetails) {
     }
     user.set('name', userDetails.name);
 
-    const res = await user.signUp();
-    // console.log("res ", res);
+    // Fork change: REST sign-up is closed at class level; the server creates
+    // the user and then signs it in with the password it just set.
+    await user.save(null, { useMasterKey: true });
+    const res = await Parse.User.logIn(user.get('username'), userDetails.password);
     return { id: res.id, sessionToken: res.getSessionToken() };
   }
 }
