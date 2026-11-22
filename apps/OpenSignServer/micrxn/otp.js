@@ -28,6 +28,11 @@ export async function issueOtp(email, scope) {
     }
     const lockedUntil = row.get('LockedUntil');
     if (lockedUntil && new Date(lockedUntil).getTime() > now) return { refused: 'locked' };
+    if (lockedUntil) {
+      // a served lockout starts a new failure budget
+      row.unset('LockedUntil');
+      row.set('Attempts', 0);
+    }
     const windowStart = row.get('WindowStart');
     const inWindow = windowStart && now - new Date(windowStart).getTime() < WINDOW_MS;
     const issued = inWindow ? row.get('IssuedInWindow') || 0 : 0;
@@ -35,7 +40,8 @@ export async function issueOtp(email, scope) {
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
     row.set('CodeHash', codeHash(key, code));
     row.set('ExpiresAt', new Date(now + config.otpTtlSeconds() * 1000));
-    row.set('Attempts', 0);
+    // Failed attempts are NOT reset by asking for a new code: the budget of
+    // wrong guesses is per signer and document, not per code.
     if (!inWindow) row.set('WindowStart', new Date(now));
     row.set('IssuedInWindow', issued + 1);
     await row.save(null, { useMasterKey: true });
