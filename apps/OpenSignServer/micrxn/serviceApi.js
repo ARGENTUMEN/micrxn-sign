@@ -117,8 +117,10 @@ function parseCreateBody(body) {
     });
     return { email, name, order, fields };
   });
-  if (new Set(signers.map(s => s.order)).size !== signers.length) fail(400, 'invalid_signers', 'Signer order values must be distinct.');
+  // Orders are exactly 1..n (in any array position): a gap or a duplicate is
+  // an error, not something to renumber silently.
   signers.sort((a, b) => a.order - b.order);
+  if (signers.some((s, i) => s.order !== i + 1)) fail(400, 'invalid_signers', 'Signer order values must be exactly 1..n, without gaps or duplicates.');
   let expiresAt;
   if (body.expiresAt !== undefined) {
     expiresAt = new Date(body.expiresAt);
