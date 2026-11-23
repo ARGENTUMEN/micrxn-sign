@@ -187,7 +187,7 @@ function rawRequest(url, { method = 'GET', headers = {}, body } = {}) {
     const req = http.request({ host: m[1], port: Number(m[2] || 80), path: m[3] || '/', method, headers: { ...headers, ...(body !== undefined ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8'), endedAt: Date.now() }));
     });
     req.on('error', err => resolve({ status: 0, headers: {}, text: String(err.message) }));
     if (body !== undefined) req.write(body);

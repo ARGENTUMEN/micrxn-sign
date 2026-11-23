@@ -35,6 +35,8 @@ umask 077
   echo "SMTP_ENABLE=true"; echo "SMTP_HOST=$PRJ-driver"; echo "SMTP_PORT=1025"; echo "SMTP_USER_EMAIL=mailer@example.test"
   echo "MICRXN_WEBHOOK_URL=http://$PRJ-driver:9000/hook"
   echo "MICRXN_SOURCE_CODE_URL=https://github.com/ARGENTUMEN/micrxn-sign"
+  # the bundled proxy is the one trusted hop: its X-Forwarded-For names the client
+  echo "MICRXN_TRUSTED_PROXIES=${FK_PROXY_ADDRESS:-10.213.77.10}"
   # test timings and the test-only fault hook
   echo "MICRXN_TEST_FAULTS=true"; echo "MICRXN_IDEMPOTENCY_PENDING_SECONDS=40"; echo "MICRXN_RESEND_MIN_SECONDS=10"
   echo "MICRXN_OTP_TTL_SECONDS=20"; echo "MICRXN_FILE_TOKEN_TTL_SECONDS=20"; echo "MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2"

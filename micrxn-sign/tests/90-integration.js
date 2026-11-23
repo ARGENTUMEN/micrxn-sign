@@ -18,8 +18,10 @@ const one = (fields, over = {}) => ({ ...L.createBody({ tag: over.tag || 'INT', 
   // ---------- lookup by idempotency key ---------------------------------
   const key = `fk-lookup-${Date.now()}`;
   const tBefore = Date.now();
-  const made = await create('lookup target', L.createBody({ tag: 'INT lookup' }), key);
-  const tResponse = Date.now();
+  // sent byte-for-byte so that the moment the last byte of the response arrived is known
+  const rawMade = await L.rawRequest(`${L.SVC}/documents`, { method: 'POST', headers: { ...L.SVCH(), 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(L.createBody({ tag: 'INT lookup' })) });
+  const made = { status: rawMade.status, json: JSON.parse(rawMade.text) };
+  const tResponse = rawMade.endedAt;
   const q = k => svc(`lookup ${k === key ? 'by the exact key' : 'by another key'}`, 'GET', `/documents?idempotencyKey=${encodeURIComponent(k)}`, undefined, {}, { quiet: true });
   const hit = await q(key);
   const miss = await q(`${key}x`);

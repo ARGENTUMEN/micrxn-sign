@@ -12,10 +12,18 @@ services:
   client:
     cpus: 0.5
     mem_limit: 512m
+  # The proxy gets a fixed address so that the server can be told to trust
+  # exactly that hop (MICRXN_TRUSTED_PROXIES) and nothing else on the network.
   caddy:
     cpus: 0.5
     mem_limit: 256m
     ports: !reset []
+    networks:
+      app-network:
+        ipv4_address: ${FK_PROXY_ADDRESS:-10.213.77.10}
 networks:
   app-network:
     internal: true
+    ipam:
+      config:
+        - subnet: ${FK_TEST_SUBNET:-10.213.77.0/24}
