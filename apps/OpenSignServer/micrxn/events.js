@@ -168,6 +168,8 @@ export async function reconcileEvents() {
 export function startEventWorker() {
   if (timer) return;
   reconcileEvents().catch(err => console.error('micrxn event reconciliation failed:', err?.message));
+  // documents whose deadline passed while the server was down are marked now
+  sweepExpired().catch(err => console.log('micrxn expiry sweep error:', err?.message));
   let tick = 0;
   timer = setInterval(() => {
     tick += 1;
