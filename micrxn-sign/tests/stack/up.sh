@@ -26,10 +26,14 @@ mkdir -p "$EVIDENCE"
 # A server that is given a webhook target and a weak secret must refuse to start.
 PROBE="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CPUS" -e MASTER_KEY=x -e MICRXN_WEBHOOK_URL=http://receiver.invalid/hook -e MICRXN_WEBHOOK_SECRET=too-short "$SERVER_IMAGE" sh -c 'timeout 40 node index.js; echo "exit=$?"' 2>&1 | tail -3)"
 case "$PROBE" in *"MICRXN_WEBHOOK_SECRET must be at least 32"*"exit=1"*) echo "   PASS WEAK-WEBHOOK-SECRET the server refuses to start with a short webhook secret" | tee "$EVIDENCE/startup-checks.log";; *) echo "   FAIL WEAK-WEBHOOK-SECRET $(echo "$PROBE" | tr '\n' ' ' | cut -c1-120)" | tee "$EVIDENCE/startup-checks.log";; esac
+# A build that does not know its commit says so, and refuses to start when told to.
+V1="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CPUS" -e MICRXN_SIGN_COMMIT= "$SERVER_IMAGE" node -e 'import("/usr/src/app/micrxn/version.js").then(m=>console.log(JSON.stringify(m.versionInfo())))' 2>&1 | tail -1)"
+V2="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CPUS" -e MASTER_KEY=x -e MICRXN_SIGN_COMMIT= -e MICRXN_REQUIRE_BUILD_COMMIT=true "$SERVER_IMAGE" sh -c 'timeout 40 node index.js; echo "exit=$?"' 2>&1 | tail -3)"
+case "$V1" in *'"commit":null'*'"unidentifiedBuild":true'*) case "$V2" in *"refusing to start an unidentified build"*"exit=1"*) echo "   PASS UNIDENTIFIED-BUILD without a build commit the version reports commit null and unidentifiedBuild true, and MICRXN_REQUIRE_BUILD_COMMIT=true stops the start" | tee -a "$EVIDENCE/startup-checks.log";; *) echo "   FAIL UNIDENTIFIED-BUILD start not refused: $(echo "$V2" | tr '\n' ' ' | cut -c1-100)" | tee -a "$EVIDENCE/startup-checks.log";; esac;; *) echo "   FAIL UNIDENTIFIED-BUILD version says: $(echo "$V1" | cut -c1-140)" | tee -a "$EVIDENCE/startup-checks.log";; esac
 docker network inspect "$P-net" >/dev/null 2>&1 || docker network create --internal "$P-net" >/dev/null
 docker run -d --name "$P-pw" --network "$P-net" --memory 3g --cpus "$CPUS" --env-file "$ENV_FILE" \
   -e NODE_PATH=/pwmods -e FK_BASE="$BASE" -e HOOK_FAIL_FIRST_TYPES=document.sent -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" \
-  -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_OTP_TTL_SECONDS=20 -e FK_FILE_TOKEN_TTL_SECONDS=20 -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
+  -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_PENDING_SECONDS=40 -e FK_OTP_TTL_SECONDS=20 -e FK_FILE_TOKEN_TTL_SECONDS=20 -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
   -v "$TESTS":/tests:ro -v "$REPO/Caddyfile":/shipped/Caddyfile:ro -v "$REPO/micrxn-sign/tools":/tools:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
   -v "$P-mongo-data":/data/db -v "$EVIDENCE":/evidence \
   "$PW_IMAGE" sh /tests/stack/aux-entry.sh >/dev/null
@@ -40,7 +44,7 @@ docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus "$CPUS" -
   -e SMTP_ENABLE=true -e SMTP_HOST="$P-pw" -e SMTP_PORT=1025 -e SMTP_USER_EMAIL=mailer@example.test \
   -e PUBLIC_URL="$BASE" -e SERVER_URL="$BASE/api/app" -e MICRXN_PUBLIC_APP_URL="$BASE" \
   -e MONGO_ROOT_PASSWORD= -e TEST_ADMIN_PASSWORD= \
-  -e MICRXN_OTP_TTL_SECONDS=20 -e MICRXN_FILE_TOKEN_TTL_SECONDS=20 -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
+  -e MICRXN_TEST_FAULTS=true -e MICRXN_IDEMPOTENCY_PENDING_SECONDS=40 -e MICRXN_RESEND_MIN_SECONDS=10 -e MICRXN_OTP_TTL_SECONDS=20 -e MICRXN_FILE_TOKEN_TTL_SECONDS=20 -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
   -e MICRXN_WEBHOOK_URL="${FK_WEBHOOK_URL:-http://$P-pw:9000/hook}" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
   -v "$P-files":/usr/src/app/files "$SERVER_IMAGE" >/dev/null
 docker run -d --name "$P-client" --network "$P-net" --memory 512m --cpus "$CPUS" \

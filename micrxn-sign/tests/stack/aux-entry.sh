@@ -8,6 +8,12 @@ mkdir -p /data/db /evidence/logs
 # MongoDB with authentication. On an empty data directory the root user and
 # the least-privilege application user are created through the localhost
 # exception; nothing is reachable without credentials.
+if [ "${FK_AUX_MODE:-full}" = "driver" ]; then
+  # driver for a stack that brings its own database and proxy (docker compose)
+  /aux/bin/mailpit --listen 0.0.0.0:8025 --smtp 0.0.0.0:1025 >/evidence/logs/mailpit.log 2>&1 &
+  HOOK_LOG=/evidence/webhook.log node /tests/hook-listener.js >/evidence/logs/hook.log 2>&1 &
+  exec sleep infinity
+fi
 /aux/bin/mongod --auth --dbpath /data/db --bind_ip_all --wiredTigerCacheSizeGB 0.25 --quiet >/evidence/logs/mongod.log 2>&1 &
 if [ ! -f /data/db/.users-created ]; then
   for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do /aux/bin/mongosh --quiet --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1 && break; sleep 2; done

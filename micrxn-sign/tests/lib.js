@@ -85,15 +85,18 @@ const refused = r => r.status >= 400 || Boolean(r.json?.code) || Boolean(r.json?
 
 // ---- fixtures ------------------------------------------------------------
 // Minimal one-page PDF (US Letter) with one line of text.
-function makePdf(text) {
-  const stream = Buffer.from(`BT /F1 16 Tf 72 720 Td (${text.replace(/[()\\]/g, '\\$&')}) Tj ET`, 'latin1');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    `<< /Length ${stream.length} >>\nstream\n${stream.toString('latin1')}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
+function makePdf(text, pages = 1) {
+  const esc = t => t.replace(/[()\\]/g, '\\$&');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const kids = [];
+  for (let i = 0; i < pages; i++) {
+    const stream = Buffer.from(`BT /F1 16 Tf 72 720 Td (${esc(pages > 1 ? `${text} - page ${i + 1}` : text)}) Tj ET`, 'latin1');
+    const pageNo = objects.length + 1;
+    kids.push(`${pageNo} 0 R`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${pageNo + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`);
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream.toString('latin1')}\nendstream`);
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages} >>`;
   let out = '%PDF-1.4\n';
   const offsets = [];
   objects.forEach((body, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });

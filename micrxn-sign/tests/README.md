@@ -16,6 +16,8 @@ environment (an env file passed to the containers); none are stored here.
 | `80-review.js`, `81-unit-net.mjs` | session scope and lifetime, image limits, code budgets, lookups, closed documents, roster, idempotency races, concurrent signing, service API front door, mail content; client-address logic |
 | `50-webhooks.js` | signature, shape, uniqueness and redelivery of webhooks |
 | `run-all.sh` | runs everything above in order against a started stack |
+| `90-integration.js`, `74-faults.js` | lookup by idempotency key, ordering, field placement, invitation status and resend; crash during create, mail sink down, deadline passing while stopped |
+| `stack/compose-up.sh`, `stack/compose-down.sh`, `stack/compose.test.yml` | run the shipped `docker-compose.yml` and `Caddyfile` as the test stack (no published ports) with one driver container; `run-all.sh` then takes the container names from `FK_SERVER_CONTAINER`, `FK_CLIENT_CONTAINER`, `FK_DRIVER_CONTAINER`, `FK_MONGO_CONTAINER`, `FK_MONGOSH`, `FK_DB_NAME` |
 | `stack/down.sh` | stops the containers (kept, not removed) |
 
 Environment names used: `MASTER_KEY`, `PASS_PHRASE`, `PFX_BASE64`,

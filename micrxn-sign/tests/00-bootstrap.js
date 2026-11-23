@@ -34,6 +34,7 @@ const admin = extra => ({ userDetails: { name: 'Fork Test Admin', email: 'admin@
   // public statement of the running source
   const ver = await call('POS version endpoint without any credentials', 'GET', '/micrxn-sign/version');
   check('VERSION', 'the version endpoint is public and names base commit, build commit and source URL', ver.status === 200 && ver.json?.name === 'micrxn-sign' && ver.json?.baseCommit === 'f430730903ce988d98fec1f407321cbefa2ed9e8' && /^[0-9a-f]{40}$/.test(ver.json?.commit || '') && /^https:\/\//.test(ver.json?.sourceUrl || ''), `commit=${ver.json?.commit}`);
+  check('VERSION-IDENTIFIED', 'this build knows its commit: unidentifiedBuild is false', ver.json?.unidentifiedBuild === false, String(ver.json?.unidentifiedBuild));
   L.save({ buildCommit: ver.json?.commit, sourceUrl: ver.json?.sourceUrl });
   finish('00-bootstrap');
 })().catch(e => { console.error(e); process.exit(2); });

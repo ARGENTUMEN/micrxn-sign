@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Override used to run the shipped docker-compose.yml as a test stack:
+# no published ports, an internal network, small resource limits.
+services:
+  server:
+    cpus: 0.5
+    mem_limit: 1g
+  mongo:
+    cpus: 0.5
+    mem_limit: 1g
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+  client:
+    cpus: 0.5
+    mem_limit: 512m
+  caddy:
+    cpus: 0.5
+    mem_limit: 256m
+    ports: !reset []
+networks:
+  app-network:
+    internal: true
