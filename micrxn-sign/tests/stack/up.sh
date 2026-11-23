@@ -10,6 +10,8 @@
 #   FK_PW_MODULES    host node_modules directory that contains playwright
 #   FK_PREFIX        container/network/volume name prefix (default msign-test)
 #   FK_CPUS          CPU limit of each container (default 1)
+#   FK_WEBHOOK_URL   where the server posts webhooks (default: the helper's
+#                    listener); set it to wire a real consumer in
 set -eu
 SERVER_IMAGE="$1"; CLIENT_IMAGE="$2"
 ENV_FILE="${FK_ENV_FILE:?}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; AUX_BIN="${FK_AUX_BIN:?}"; PW_MODULES="${FK_PW_MODULES:?}"
@@ -39,7 +41,7 @@ docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus "$CPUS" -
   -e PUBLIC_URL="$BASE" -e SERVER_URL="$BASE/api/app" -e MICRXN_PUBLIC_APP_URL="$BASE" \
   -e MONGO_ROOT_PASSWORD= -e TEST_ADMIN_PASSWORD= \
   -e MICRXN_OTP_TTL_SECONDS=20 -e MICRXN_FILE_TOKEN_TTL_SECONDS=20 -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
-  -e MICRXN_WEBHOOK_URL="http://$P-pw:9000/hook" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
+  -e MICRXN_WEBHOOK_URL="${FK_WEBHOOK_URL:-http://$P-pw:9000/hook}" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
   -v "$P-files":/usr/src/app/files "$SERVER_IMAGE" >/dev/null
 docker run -d --name "$P-client" --network "$P-net" --memory 512m --cpus "$CPUS" \
   -e REACT_APP_APPID=opensign -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" -e NODE_ENV=production "$CLIENT_IMAGE" >/dev/null
