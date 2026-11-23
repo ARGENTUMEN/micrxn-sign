@@ -248,7 +248,11 @@ async function createDocument(req, res) {
     if (row.get('BodySha256') !== bodySha256) reuse();
     return res.status(200).json(await describe(row.get('DocId'), { idempotentReplay: true }));
   };
-  const announceAfterResponse = docId => emitEvent({ docId, type: 'document.sent' });
+  // document.sent is announced only after the create is durably complete
+  // (document, links and idempotency key saved) and its response has been
+  // written. If the process dies in between, the start-up reconciliation
+  // records the event.
+  const announceAfterResponse = docId => res.once('finish', () => emitEvent({ docId, type: 'document.sent' }));
   await withLock(`idem:${keyHash}`, async () => {
     // A finished request is replayed before anything time-dependent is
     // validated again (an `expiresAt` that has passed since must not turn a
