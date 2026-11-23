@@ -13,8 +13,8 @@ const configured = (process.env.MICRXN_WEBHOOK_BACKOFF_SECONDS || '')
   .split(',')
   .map(x => Number.parseInt(x, 10))
   .filter(n => Number.isFinite(n) && n > 0);
-const BACKOFF_SECONDS = configured.length > 0 ? configured : [5, 15, 60, 300, 1800, 7200, 21600];
-const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
+export const BACKOFF_SECONDS = configured.length > 0 ? configured : [5, 15, 60, 300, 1800, 7200, 21600];
+export const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
 export const SIGNATURE_HEADER = 'X-Micrxn-Sign-Signature';
 let timer = null;
 let running = false;

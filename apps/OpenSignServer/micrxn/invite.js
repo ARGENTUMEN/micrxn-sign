@@ -4,11 +4,13 @@ import sendSystemMail from '../cloud/parsefunction/sendSystemMail.js';
 import { escapeHtml, renderDocumentEmail, resolveBrandContext } from '../utils/brandContext.js';
 import { loadDocument } from './status.js';
 
+// Returns { ok } - and { final: true } when retrying cannot help (the
+// document or signer is gone, or the document is closed).
 export async function sendSigningInvitation({ docId, contactId, url }) {
   try {
     const doc = (await loadDocument(docId))?.toJSON();
     const signer = doc?.Signers?.find(s => s.objectId === contactId);
-    if (!doc || !signer?.Email || doc.IsSendMail !== true) return;
+    if (!doc || !signer?.Email || doc.IsCompleted === true || doc.IsDeclined === true) return { ok: false, final: true };
     const brand = resolveBrandContext({});
     const html = renderDocumentEmail({
       context: brand,
@@ -19,7 +21,7 @@ export async function sendSigningInvitation({ docId, contactId, url }) {
         `<p><a href='${escapeHtml(url)}' target=_blank>Review and sign</a></p></div>`,
       senderEmail: doc.ExtUserPtr?.Email || '',
     });
-    await sendSystemMail({
+    const res = await sendSystemMail({
       params: {
         extUserId: doc.ExtUserPtr?.objectId,
         from: brand.senderName,
@@ -28,7 +30,9 @@ export async function sendSigningInvitation({ docId, contactId, url }) {
         html,
       },
     });
+    return { ok: res?.status === 'success', email: signer.Email };
   } catch (err) {
     console.log('micrxn invitation mail error:', err?.message);
+    return { ok: false };
   }
 }

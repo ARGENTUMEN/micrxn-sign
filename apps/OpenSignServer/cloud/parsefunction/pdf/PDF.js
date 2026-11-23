@@ -41,8 +41,7 @@ import {
 } from '../../../micrxn/compose.js';
 import { emitEvent } from '../../../micrxn/events.js';
 import { fileUrlWithToken, storeFile } from '../../../micrxn/files.js';
-import { sendSigningInvitation } from '../../../micrxn/invite.js';
-import { signLinksForDocument } from '../../../micrxn/links.js';
+import { enqueueInvitation } from '../../../micrxn/invitations.js';
 import { sha256Hex, withLock } from '../../../micrxn/util.js';
 
 const deploymentBrand = resolveDeploymentBrand();
@@ -437,8 +436,7 @@ async function signDocument(req, docId) {
     sendNotifyMail(_resDoc, signUser, mailProvider, publicUrl);
     if (_resDoc.MicrxnService === true && _resDoc.IsSendMail === true) {
       const nextId = placeholderSignerId(placeholders.find(p => !hasSigned(auditTrail, placeholderSignerId(p))));
-      const link = (await signLinksForDocument(docId)).find(l => l.contactId === nextId);
-      if (link) sendSigningInvitation({ docId, contactId: nextId, url: link.url }).catch(() => {});
+      if (nextId) await enqueueInvitation({ docId, contactId: nextId });
     }
   }
   // The signer has acted: that session ends here. Completion ends them all.

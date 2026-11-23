@@ -21,6 +21,7 @@ import { fileGuard } from './micrxn/files.js';
 import { config as micrxnConfig } from './micrxn/config.js';
 import { ensureSchemas, ensureUniqueIndexes } from './micrxn/schema.js';
 import { startEventWorker } from './micrxn/events.js';
+import { startInvitationWorker } from './micrxn/invitations.js';
 import { createServiceRouter } from './micrxn/serviceApi.js';
 import { versionInfo } from './micrxn/version.js';
 import { createPublicApp } from './micrxn/publicListener.js';
@@ -291,6 +292,7 @@ if (!process.env.TESTING) {
       .then(() => {
         console.log('micrxn schemas ready');
         startEventWorker();
+        startInvitationWorker();
       })
       .catch(err => {
         console.error('micrxn schema setup failed:', err?.message);

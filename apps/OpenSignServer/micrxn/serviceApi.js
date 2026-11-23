@@ -13,7 +13,7 @@ import { emitEvent } from './events.js';
 import { readStoredFile, storeFile } from './files.js';
 import { createSignLink, signLinksForDocument } from './links.js';
 import { buildSnapshot, loadDocument } from './status.js';
-import { destroySignerSessions, isExpired } from './actors.js';
+import { destroySignerSessions, isExpired, participantPlaceholders, placeholderSignerId } from './actors.js';
 import { normalizeEmail, pointer, safeEqual, sha256Hex, stableStringify, withLock } from './util.js';
 import { enqueueInvitation, invitationsForDocument } from './invitations.js';
 
@@ -173,7 +173,13 @@ async function describe(docId, extra = {}) {
   const snapshot = buildSnapshot(doc.toJSON());
   const links = await signLinksForDocument(docId);
   const byEmail = new Map(links.map(l => [l.email, l.url]));
-  snapshot.signers = snapshot.signers.map(s => ({ ...s, signingUrl: byEmail.get(s.email) || null }));
+  // invitation: null when no invitation mail was ever queued for that signer
+  const invitations = await invitationsForDocument(docId);
+  const contactIds = participantPlaceholders(doc.get('Placeholders')).map(placeholderSignerId);
+  snapshot.signers = snapshot.signers.map((s, i) => {
+    const inv = invitations.get(contactIds[i]);
+    return { ...s, signingUrl: byEmail.get(s.email) || null, invitation: inv ? { status: inv.status, lastAttemptAt: inv.lastAttemptAt, attempts: inv.attempts } : null };
+  });
   return { ...snapshot, ...extra };
 }
 
@@ -407,6 +413,33 @@ async function revokeDocument(req, res) {
   return res.status(200).json(await describe(id));
 }
 
+// Sends the invitation again to the signer whose turn it is.
+const resendMinSeconds = () => {
+  const n = Number.parseInt(process.env.MICRXN_RESEND_MIN_SECONDS || '', 10);
+  return Number.isFinite(n) ? Math.min(3600, Math.max(1, n)) : 60;
+};
+async function resendInvitation(req, res) {
+  const id = req.params.id;
+  const order = Number(req.params.order);
+  await withLock(`doc:${id}`, async () => {
+    const doc = await loadDocument(id);
+    if (!doc) fail(404, 'not_found', 'Document not found.');
+    const snapshot = buildSnapshot(doc.toJSON());
+    if (!Number.isInteger(order) || !snapshot.signers[order - 1]) fail(404, 'not_found', 'No signer with that order.');
+    if (['COMPLETED', 'DECLINED', 'REVOKED', 'EXPIRED'].includes(snapshot.status)) fail(409, 'document_closed', `The document is ${snapshot.status}.`);
+    const next = snapshot.signers.find(s => s.status !== 'SIGNED');
+    if (!next || next.order !== order) fail(409, 'not_signers_turn', 'An invitation can be resent only to the signer whose turn it is.');
+    const contactId = participantPlaceholders(doc.get('Placeholders')).map(placeholderSignerId)[order - 1];
+    const current = (await invitationsForDocument(id)).get(contactId);
+    if (current?.enqueuedAt && Date.now() - new Date(current.enqueuedAt).getTime() < resendMinSeconds() * 1000) {
+      res.set('Retry-After', String(resendMinSeconds()));
+      fail(429, 'resend_rate_limited', 'An invitation was queued for this signer moments ago.');
+    }
+    await enqueueInvitation({ docId: id, contactId });
+  });
+  return res.status(200).json(await describe(id));
+}
+
 export function createServiceRouter() {
   const router = express.Router();
   router.use(authenticate);
@@ -425,6 +458,7 @@ export function createServiceRouter() {
   router.get('/documents/:id/signed.pdf', handler((req, res) => downloadFile(req, res, 'signed')));
   router.get('/documents/:id/certificate.pdf', handler((req, res) => downloadFile(req, res, 'certificate')));
   router.post('/documents/:id/revoke', handler(revokeDocument));
+  router.post('/documents/:id/signers/:order/resend', handler(resendInvitation));
   router.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'Unknown route.' } }));
   return router;
 }
