@@ -3,7 +3,7 @@
 # Runs the whole suite against a started stack (see stack/up.sh).
 # FK_PDF_IMAGE must name an image that has poppler-utils (pdfsig, pdftotext).
 set -u
-P="${FK_PREFIX:-msign-test}"; SRV="${FK_SERVER_CONTAINER:-$SRV}"; DRV="${FK_DRIVER_CONTAINER:-$DRV}"; CLI="${FK_CLIENT_CONTAINER:-$CLI}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; HERE="$(cd "$(dirname "$0")" && pwd)"
+P="${FK_PREFIX:-msign-test}"; SRV="${FK_SERVER_CONTAINER:-$P-server}"; DRV="${FK_DRIVER_CONTAINER:-$P-pw}"; CLI="${FK_CLIENT_CONTAINER:-$P-client}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; HERE="$(cd "$(dirname "$0")" && pwd)"
 rc=0
 step() { echo "### $1 $(date -u +%FT%TZ)"; shift; "$@" 2>&1 | tee -a "$EVIDENCE/run.log"; }
 step 00-bootstrap docker exec "$DRV" node /tests/00-bootstrap.js || rc=1
