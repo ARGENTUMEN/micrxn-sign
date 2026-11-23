@@ -183,6 +183,15 @@ export const config = {
 if (process.env.MICRXN_TEST_FAULTS === 'true') {
   console.error('WARNING: MICRXN_TEST_FAULTS=true - test fault hooks are ENABLED. Never set this in production.');
 }
+// Fork addition: a build that cannot name its source commit says so loudly,
+// and refuses to start when MICRXN_REQUIRE_BUILD_COMMIT=true.
+if (!versionInfo().commit) {
+  console.error('WARNING: this build does not know its source commit (MICRXN_SIGN_COMMIT was not set at build time); the version endpoint reports unidentifiedBuild.');
+  if ((process.env.MICRXN_REQUIRE_BUILD_COMMIT || '').toLowerCase() === 'true') {
+    console.error('MICRXN_REQUIRE_BUILD_COMMIT=true: refusing to start an unidentified build.');
+    process.exit(1);
+  }
+}
 // Fork addition: refuse to start with a webhook target and a weak secret.
 if (micrxnConfig.webhookUrl() && micrxnConfig.webhookSecret().length < 32) {
   console.error('MICRXN_WEBHOOK_SECRET must be at least 32 characters when MICRXN_WEBHOOK_URL is set.');

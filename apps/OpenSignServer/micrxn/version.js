@@ -30,6 +30,9 @@ export function versionInfo() {
     base: 'OpenSign v3.2.0',
     baseCommit: BASE_COMMIT,
     commit: buildCommit() || null,
+    // true when the image was built without MICRXN_SIGN_COMMIT: the running
+    // source cannot be named
+    unidentifiedBuild: !buildCommit(),
     sourceUrl: sourceBaseUrl(),
     sourceLink: sourceLink(),
     license: 'AGPL-3.0',
