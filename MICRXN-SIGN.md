@@ -186,6 +186,50 @@ Licensing notes:
   `primitives/DeleteUserModal.jsx`). They fail with 404; nothing in the
   signing flow uses them.
 
+## Changes after the second published revision (2fda398)
+
+All additive for a consumer of the service API unless marked CHANGED.
+
+- `GET /micrxn/v1/documents?idempotencyKey=<key>`: `200 {"state":"completed", ...snapshot}`,
+  `200 {"state":"pending"}` (a create with that key did not finish and may
+  still be in flight) or `404 not_found`. Exact key only; there is no listing.
+- A create that died half-way is completed from its saved document on the
+  next create with that key or on the lookup. If no document was saved, the
+  key is released after `MICRXN_IDEMPOTENCY_PENDING_SECONDS` (default 30);
+  until then a retry answers `409 idempotency_in_progress`.
+- Snapshot: `signingOrder: "sequential"` (signers act strictly one after
+  another, in `order`), and per signer
+  `invitation: {status: "pending"|"sent"|"failed", lastAttemptAt, attempts}`
+  or `null` when no invitation mail was queued for that signer.
+- Invitation mails are queued in the database and retried with the webhook
+  backoff. Giving up sets `failed` and raises the webhook
+  `signer.invitation_failed` (with `signerEmail`).
+- `POST /micrxn/v1/documents/{id}/signers/{order}/resend`: queues the
+  invitation again for the signer whose turn it is and returns the snapshot.
+  `409 not_signers_turn`, `409 document_closed`, `404 not_found`,
+  `429 resend_rate_limited` (inside `MICRXN_RESEND_MIN_SECONDS`, default 60).
+  It also works for documents created with `sendEmail: false`.
+- Create: a field's `page` may be the string `"last"`.
+- CHANGED: signer `order` values must be exactly 1..n. Bodies with gaps
+  (for example orders 1 and 3, or 2 and 3) were accepted and renumbered;
+  they are now `400 invalid_signers`. Bodies that omit `order` or use 1..n
+  in any array position behave as before.
+- CHANGED: a field outside its page, or on a page that does not exist, is
+  `400 invalid_signers`; it was `422 unprocessable_document`. The page is
+  the visible page (crop box, equal to the media box unless the PDF crops).
+- `document.sent` is announced after the create response has been written
+  (if the process dies in between, the event is recorded at the next start).
+  Webhooks stay hints: read the snapshot.
+- Version endpoint: `unidentifiedBuild` (boolean). A build without
+  `MICRXN_SIGN_COMMIT` reports `commit: null`, `unidentifiedBuild: true`,
+  warns at start, and does not start when `MICRXN_REQUIRE_BUILD_COMMIT=true`.
+- Documents whose deadline passed while the server was down are marked at
+  start (`document.expired`, status `EXPIRED`, link no longer resolves).
+- `docker-compose.yml`: the server waits for a healthy database.
+- `MICRXN_TEST_FAULTS=true` enables a fault hook used only by the tests (a
+  request header can then make the server exit at a named point). Never set
+  it in production; without it the header is ignored.
+
 ## Service API
 
 Base path `/micrxn/v1` on the server's INTERNAL listener (it is not
@@ -200,6 +244,8 @@ reachable through the public listener or the bundled reverse proxy). Header on e
 | `GET /documents/{id}/signed.pdf` | signed PDF bytes; header `X-Micrxn-Sha256` |
 | `GET /documents/{id}/certificate.pdf` | certificate bytes; header `X-Micrxn-Sha256` |
 | `POST /documents/{id}/revoke` | revoke; body `{"reason"}` |
+| `GET /documents?idempotencyKey={key}` | find the document of a create by its exact key |
+| `POST /documents/{id}/signers/{order}/resend` | queue the invitation mail again for the signer whose turn it is |
 | `GET /ping` | token check |
 
 Create body:
@@ -267,7 +313,9 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_PRODUCT_NAME`, `MICRXN_SOURCE_CODE_URL`, `MICRXN_PUBLIC_PORT`,
 `MICRXN_PUBLIC_RATE_LIMIT`, `MICRXN_PUBLIC_RATE_WINDOW_SECONDS`,
 `MICRXN_TRUSTED_PROXIES`, `MICRXN_SESSION_LENGTH_SECONDS`,
-`MICRXN_WEBHOOK_BACKOFF_SECONDS`, `MICRXN_SIGN_COMMIT` (set by
+`MICRXN_WEBHOOK_BACKOFF_SECONDS`, `MICRXN_IDEMPOTENCY_PENDING_SECONDS`,
+`MICRXN_RESEND_MIN_SECONDS`, `MICRXN_REQUIRE_BUILD_COMMIT`,
+`MICRXN_TEST_FAULTS` (tests only), `MICRXN_SIGN_COMMIT` (set by
 the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
 `REACT_APP_PRODUCT_NAME` (client).
 
