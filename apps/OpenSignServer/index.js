@@ -179,6 +179,9 @@ export const config = {
 // If you wish you require them, you can set them as options in the initialization above:
 // javascriptKey, restAPIKey, dotNetKey, clientKey
 
+if (process.env.MICRXN_TEST_FAULTS === 'true') {
+  console.error('WARNING: MICRXN_TEST_FAULTS=true - test fault hooks are ENABLED. Never set this in production.');
+}
 // Fork addition: refuse to start with a webhook target and a weak secret.
 if (micrxnConfig.webhookUrl() && micrxnConfig.webhookSecret().length < 32) {
   console.error('MICRXN_WEBHOOK_SECRET must be at least 32 characters when MICRXN_WEBHOOK_URL is set.');
