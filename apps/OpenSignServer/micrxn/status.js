@@ -38,6 +38,8 @@ export function buildSnapshot(doc) {
     providerDocumentId: doc.objectId,
     title: doc.Name || '',
     status,
+    // signers act strictly one after another, in `order`
+    signingOrder: 'sequential',
     originalSha256: doc.OriginalSha256 || null,
     signedPdfSha256: completed ? doc.DocumentHash || null : null,
     certificateSha256: completed ? doc.CertificateSha256 || null : null,
