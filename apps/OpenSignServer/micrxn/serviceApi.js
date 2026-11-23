@@ -109,8 +109,10 @@ function parseCreateBody(body) {
       fail(400, 'invalid_signers', `signers[${index}].fields must contain 1 to 50 signature fields.`);
     }
     const fields = s.fields.map(f => {
+      // `page` is a 1-based number or "last" (resolved against the stored PDF)
       const field = { page: f?.page, x: f?.x, y: f?.y, width: f?.width ?? 150, height: f?.height ?? 60 };
-      if (!Number.isInteger(field.page) || field.page < 1 || ![field.x, field.y, field.width, field.height].every(n => typeof n === 'number' && Number.isFinite(n))) {
+      const pageOk = field.page === 'last' || (Number.isInteger(field.page) && field.page >= 1);
+      if (!pageOk || ![field.x, field.y, field.width, field.height].every(n => typeof n === 'number' && Number.isFinite(n)) || field.width <= 0 || field.height <= 0) {
         fail(400, 'invalid_signers', `signers[${index}].fields has an invalid entry.`);
       }
       return field;
@@ -137,7 +139,22 @@ function parseCreateBody(body) {
   return { title, note, pdf, signers, expiresAt, sendEmail };
 }
 
-function resolveAndCheckFields() {}
+// Resolves `page: "last"` and checks every field against the real pages of
+// the PDF: the page must exist and the whole rectangle must lie inside the
+// visible page (its crop box, which is the media box unless the PDF crops).
+function resolveAndCheckFields(signers, pages) {
+  signers.forEach((s, i) => {
+    s.fields.forEach((f, j) => {
+      if (f.page === 'last') f.page = pages.length;
+      const page = pages[f.page - 1];
+      const where = `signers[${i}].fields[${j}]`;
+      if (!page) fail(400, 'invalid_signers', `${where}: page ${f.page} does not exist (the document has ${pages.length}).`);
+      if (f.x < 0 || f.y < 0 || f.x + f.width > page.width + 0.5 || f.y + f.height > page.height + 0.5) {
+        fail(400, 'invalid_signers', `${where}: the field lies outside page ${f.page} (${Math.round(page.width)} x ${Math.round(page.height)} points).`);
+      }
+    });
+  });
+}
 
 function buildPlaceholders(signers, contacts) {
   return signers.map((s, i) => {
