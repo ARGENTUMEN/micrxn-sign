@@ -18,6 +18,9 @@ environment (an env file passed to the containers); none are stored here.
 | `run-all.sh` | runs everything above in order against a started stack |
 | `90-integration.js`, `74-faults.js` | lookup by idempotency key, ordering, field placement, invitation status and resend; crash during create, mail sink down, deadline passing while stopped |
 | `stack/compose-up.sh`, `stack/compose-down.sh`, `stack/compose.test.yml` | run the shipped `docker-compose.yml` and `Caddyfile` as the test stack (no published ports) with one driver container; `run-all.sh` then takes the container names from `FK_SERVER_CONTAINER`, `FK_CLIENT_CONTAINER`, `FK_DRIVER_CONTAINER`, `FK_MONGO_CONTAINER`, `FK_MONGOSH`, `FK_DB_NAME` |
+| `95-es-signer.js <chromium\|webkit> <width> [signed] [ends] [codes]` | the signer's journey in Spanish in a real browser, with screenshots; needs a stack started with `FK_LANGUAGE=es` (not part of `run-all.sh`, which checks the unconfigured behaviour) |
+| `96-nginx.js` | the shipped nginx configuration in a real nginx; needs `FK_PROXY=nginx` and `publicRoutes.json` copied to the evidence directory |
+| `97-default-texts.js` | prints the e-mails and certificate text of one journey with the variable parts masked, to compare two builds |
 | `stack/down.sh` | stops the containers (kept, not removed) |
 
 Environment names used: `MASTER_KEY`, `PASS_PHRASE`, `PFX_BASE64`,
@@ -28,4 +31,4 @@ Environment names used: `MASTER_KEY`, `PASS_PHRASE`, `PFX_BASE64`,
 `FK_SOURCE_CODE_URL`, `FK_CPUS`.
 
 The helper container needs `mongod`, `mongosh`, `mailpit` and `caddy` binaries in
-`/aux/bin` and the `playwright` package on `NODE_PATH`.
+`/aux/bin` and the `playwright` and `pdf-lib` packages on `NODE_PATH`.

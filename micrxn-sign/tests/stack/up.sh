@@ -40,7 +40,7 @@ V1="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CP
 V2="$(docker run --rm --name "$P-probe" --network none --memory 512m --cpus "$CPUS" -e MASTER_KEY=x -e MICRXN_SIGN_COMMIT= -e MICRXN_REQUIRE_BUILD_COMMIT=true "$SERVER_IMAGE" sh -c 'timeout 40 node index.js; echo "exit=$?"' 2>&1 | tail -3)"
 case "$V1" in *'"commit":null'*'"unidentifiedBuild":true'*) case "$V2" in *"refusing to start an unidentified build"*"exit=1"*) echo "   PASS UNIDENTIFIED-BUILD without a build commit the version reports commit null and unidentifiedBuild true, and MICRXN_REQUIRE_BUILD_COMMIT=true stops the start" | tee -a "$EVIDENCE/startup-checks.log";; *) echo "   FAIL UNIDENTIFIED-BUILD start not refused: $(echo "$V2" | tr '\n' ' ' | cut -c1-100)" | tee -a "$EVIDENCE/startup-checks.log";; esac;; *) echo "   FAIL UNIDENTIFIED-BUILD version says: $(echo "$V1" | cut -c1-140)" | tee -a "$EVIDENCE/startup-checks.log";; esac
 docker network inspect "$P-net" >/dev/null 2>&1 || docker network create --internal "$P-net" >/dev/null
-docker run -d --name "$P-pw" --network "$P-net" --memory 3g --cpus "$CPUS" --env-file "$ENV_FILE" \
+docker run -d --name "$P-pw" --network "$P-net" --memory "${FK_HELPER_MEMORY:-3g}" --shm-size 1g --cpus "$CPUS" --env-file "$ENV_FILE" \
   -e FK_PROXY="${FK_PROXY:-caddy}" -e NODE_PATH=/pwmods -e FK_BASE="$BASE" -e HOOK_FAIL_FIRST_TYPES=document.sent -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" \
   -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_PENDING_SECONDS=40 -e FK_OTP_TTL_SECONDS="${FK_OTP_TTL_SECONDS:-20}" -e FK_FILE_TOKEN_TTL_SECONDS="${FK_FILE_TOKEN_TTL_SECONDS:-20}" -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
   -v "$TESTS":/tests:ro -v "$REPO/Caddyfile":/shipped/Caddyfile:ro -v "$REPO/micrxn-sign/tools":/tools:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
@@ -50,7 +50,7 @@ sleep "${FK_HELPER_WAIT:-25}"
 if [ "${FK_PROXY:-caddy}" = nginx ]; then
   # the shipped file; only the addresses, the TLS lines and the log directory change
   sed -e "s/127.0.0.1:18081/$P-server:8081/" -e "s/127.0.0.1:13000/$P-client:3000/" -e "s/listen 443 ssl;/listen 3001;/" \
-    -e '/listen \[::\]:443/d' -e '/http2 on;/d' -e '/^ *ssl_/d' -e "s/sign\.example\.org/$P-pw/g" -e 's#/var/log/nginx/#/evidence/logs/#' \
+    -e '/listen \[::\]/d' -e '/http2 on;/d' -e '/^ *ssl_/d' -e "s/sign\.example\.org/$P-pw/g" -e 's#/var/log/nginx/#/evidence/logs/#' \
     "$REPO/micrxn-sign/nginx/sign.example.org.conf" > "$EVIDENCE/nginx-test.conf"
 fi
 docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus "$CPUS" --env-file "$ENV_FILE" \

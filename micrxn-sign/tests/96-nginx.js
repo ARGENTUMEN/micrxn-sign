@@ -25,7 +25,7 @@ const refusedByProxy = r => r.status === 404 && r.text === '{"error":"not found"
     const res = await raw(r.method, `/api/app${r.path}`, { body });
     listed.push({ route: `${r.method} ${r.path}`, status: res.status, proxy: refusedByProxy(res) && !(r.path === '/users/me') });
   }
-  check('NGINX-ROUTES', `the ${listed.length} routes of publicRoutes.json reach the server`, listed.every(x => !x.proxy && x.status !== 502), listed.map(x => `${x.route}=${x.status}`).join(' '));
+  check('NGINX-ROUTES', `the ${listed.length} routes of publicRoutes.json reach the server`, listed.every(x => !x.proxy && x.status > 0 && x.status < 500), listed.map(x => `${x.route}=${x.status}`).join(' '));
 
   const wrong = [];
   for (const r of routes.exact) for (const m of ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']) {
@@ -51,14 +51,14 @@ const refusedByProxy = r => r.status === 404 && r.text === '{"error":"not found"
 
   const post = (p, n) => raw('POST', p, { body: JSON.stringify({ x: 'a'.repeat(n) }) });
   const caps = { small: await post('/api/app/functions/triggerevent', 15000), over: await post('/api/app/functions/triggerevent', 17000), sign: await post('/api/app/functions/signPdf', 900000), signOver: await post('/api/app/functions/signPdf', 1100000) };
-  check('NGINX-CAPS', '16 KB everywhere and 1 MB for signPdf: 413 above, served below', caps.over.status === 413 && caps.signOver.status === 413 && caps.small.status !== 413 && caps.sign.status !== 413 && caps.sign.status !== 502, Object.entries(caps).map(([k, r]) => `${k}=${r.status}`).join(' '));
+  check('NGINX-CAPS', '16 KB everywhere and 1 MB for signPdf: 413 above, served below', caps.over.status === 413 && caps.signOver.status === 413 && [caps.small, caps.sign].every(r => r.status > 0 && ![413, 502].includes(r.status)), Object.entries(caps).map(([k, r]) => `${k}=${r.status}`).join(' '));
 
   const caddy = fs.readFileSync('/shipped/Caddyfile', 'utf8');
   const want = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'strict-transport-security': 'max-age=31536000', 'content-security-policy': caddy.match(/Content-Security-Policy "([^"]+)"/)[1] };
   const bad = [];
   for (const [m, p] of [['GET', '/'], ['GET', `/login/${token}`], ['GET', '/api/app/micrxn-sign/version'], ['GET', '/api/app/classes/_User'], ['POST', '/api/app/functions/resolvesignlink']]) {
     const r = await raw(m, p, { body: m === 'POST' ? '{}' : undefined });
-    for (const [h, v] of Object.entries(want)) if (r.headers[h] !== v) bad.push(`${p} ${h}=${r.headers[h]}`);
+    for (const [h, v] of Object.entries(want)) if (r.headers[h] !== v) bad.push(`${L.redact(p)} ${h}=${r.headers[h]}`);
   }
   check('NGINX-HEADERS', 'the same security headers as the Caddyfile, on pages, answers and refusals', bad.length === 0, bad.join(' | '));
 

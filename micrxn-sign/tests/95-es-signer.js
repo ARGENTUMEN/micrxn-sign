@@ -145,9 +145,10 @@ async function draw(page) {
     // produces are dispatched to the canvas instead
     await canvas.evaluate((el, pts) => {
       const fire = (type, [x, y]) => {
-        const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, screenX: x, screenY: y, radiusX: 4, radiusY: 4, rotationAngle: 0, force: 0.5 });
+        // the Touch constructor is not available in this build of WebKit
+        const touch = { identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, force: 0.5 };
         const list = type === 'touchend' ? [] : [touch];
-        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: [touch] }));
+        el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: list, targetTouches: list, changedTouches: [touch] }));
       };
       fire('touchstart', pts[0]);
       for (const p of pts.slice(1)) fire('touchmove', p);

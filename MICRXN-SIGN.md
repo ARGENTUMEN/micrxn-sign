@@ -230,6 +230,44 @@ All additive for a consumer of the service API unless marked CHANGED.
   request header can then make the server exit at a named point). Never set
   it in production; without it the header is ignored.
 
+## Changes after the third published revision (7522f06), 29 December 2026
+
+The signer's experience, in Spanish (Mexico) when configured. The service API,
+its answers and the webhooks do not change.
+
+- `MICRXN_LANGUAGE` (`es` or `en`; recommended `es`). Unset, the e-mails, the
+  completion certificate and the margin text of the signed PDF keep their
+  English wording. With `es`: invitation, one-time code, completion notice,
+  forwarded copy, and the notices to the sender, all with a plain-text part and
+  the source link; and a "Constancia de firma" (`micrxn/constancia.js`) that
+  states what the service recorded, that it is not an official certification,
+  and that it takes no position on legal effect.
+- `MICRXN_TIMEZONE` (IANA name, e.g. `America/Mexico_City`): zone of the dates
+  in the Spanish texts, always printed with its offset. Unset: the owner's
+  zone, else UTC.
+- `REACT_APP_DEFAULT_LANGUAGE` (client, read at start): language the pages open
+  in, whatever the browser's language; a choice made in the selector wins.
+  Unset, the browser's language is used as before. `docker-compose.yml` sets
+  both from `MICRXN_LANGUAGE` in `.env`.
+- FIXED: a signer who had just signed saw "user does not exist" and an error
+  page, because the page kept using the session the server had just ended. The
+  signer now gets a closing page. `signPdf` additionally returns `completed`.
+- Signer pages: full-page messages for a cancelled, declined, expired or
+  unavailable document, a link that does not work and an ended session; "not
+  your turn yet" (reading is possible, signing is not offered; the server
+  enforces the order as before); the code step survives a reload; text labels
+  instead of the icons of a font that is not shipped; controls of at least
+  44 px; pages can be enlarged; the drawing survives a change of screen height.
+- `resolvesignlink` adds `closed` (`REVOKED`, `DECLINED` or `UNAVAILABLE`) for
+  the holder of a valid link when the document is closed: no code is mailed for
+  such a document, and the page used to wait for one. `getDocument` adds
+  `DeclineKind` to its answer for a closed document. Wrong, expired and locked
+  codes still get one identical answer.
+- The address of the signed file is no longer put in the URL of the closing
+  page.
+- `micrxn-sign/nginx/`: configuration for an existing nginx in place of the
+  bundled Caddy, and `docker-compose.nginx.yml`.
+
 ## Service API
 
 Base path `/micrxn/v1` on the server's INTERNAL listener (it is not
@@ -315,15 +353,17 @@ body is a hint; read the status snapshot for the truth.
 `MICRXN_TRUSTED_PROXIES`, `MICRXN_SESSION_LENGTH_SECONDS`,
 `MICRXN_WEBHOOK_BACKOFF_SECONDS`, `MICRXN_IDEMPOTENCY_PENDING_SECONDS`,
 `MICRXN_RESEND_MIN_SECONDS`, `MICRXN_REQUIRE_BUILD_COMMIT`,
+`MICRXN_LANGUAGE`, `MICRXN_TIMEZONE`,
 `MICRXN_TEST_FAULTS` (tests only), `MICRXN_SIGN_COMMIT` (set by
 the image build) (server); `REACT_APP_SOURCE_CODE_URL`,
-`REACT_APP_PRODUCT_NAME` (client).
+`REACT_APP_PRODUCT_NAME`, `REACT_APP_DEFAULT_LANGUAGE` (client).
 
 Build: `docker build --build-arg MICRXN_SIGN_COMMIT=$(git rev-parse HEAD) -f apps/OpenSignServer/Dockerhubfile .`
 (and the same with `apps/OpenSign/Dockerhubfile`).
 Compose: `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `MICRXN_SIGN_COMMIT`,
 `MICRXN_SIGN_SERVER_IMAGE`, `MICRXN_SIGN_CLIENT_IMAGE`, `HOST_URL`; proxy:
-`MICRXN_SERVER_UPSTREAM`, `MICRXN_CLIENT_UPSTREAM`.
+`MICRXN_SERVER_UPSTREAM`, `MICRXN_CLIENT_UPSTREAM`; with
+`docker-compose.nginx.yml`: `MICRXN_SUBNET`, `MICRXN_GATEWAY`.
 
 Unknown fields in the create body are rejected (`400 unknown_field`); the
 webhook target is taken from the environment only. Signing links expire
