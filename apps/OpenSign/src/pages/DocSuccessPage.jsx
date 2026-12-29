@@ -11,8 +11,69 @@ import ModalUi from "../primitives/ModalUi";
 import Loader from "../primitives/Loader";
 import DownloadPdfZip from "../primitives/DownloadPdfZip";
 import CheckCircle from "../primitives/CheckCircle";
+import { useLocation } from "react-router";
+import SignerNotice from "../components/signer/SignerNotice";
+
+// Fork addition: what a signer sees after signing. Their session has already
+// ended, so the page only offers the copy the server handed over with the
+// answer; after a reload (or once that address expires) only the text remains.
+function SignerDone({ completed, name, mailed, file }) {
+  const { t } = useTranslation();
+  const [pdf, setPdf] = useState("");
+  useEffect(() => {
+    let active = true;
+    try {
+      const url = new URL(file, window.location.origin);
+      if (
+        url.origin === window.location.origin &&
+        /^\/api\/app\/files\/[^/]+\/[^/]+$/.test(url.pathname)
+      ) {
+        fetch(url.href)
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => active && blob && setPdf(URL.createObjectURL(blob)))
+          .catch(() => {});
+      }
+    } catch {
+      // no usable address: no download is offered
+    }
+    return () => {
+      active = false;
+    };
+  }, [file]);
+  const baseName =
+    (name || t("signer.document")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 100);
+  return (
+    <SignerNotice
+      kind={completed ? "completed" : "signed"}
+      detail={t(
+        mailed
+          ? completed
+            ? "signer.done-mail-now"
+            : "signer.done-mail-later"
+          : "signer.done-no-mail"
+      )}
+    >
+      {pdf && (
+        <a
+          className="op-btn op-btn-primary"
+          href={pdf}
+          download={`${baseName}.pdf`}
+        >
+          {t("signer.download-copy")}
+        </a>
+      )}
+      <p>{t("signer.can-close")}</p>
+    </SignerNotice>
+  );
+}
 
 const DocSuccessPage = () => {
+  const { state } = useLocation();
+  if (state?.signer) return <SignerDone {...state.signer} />;
+  return <SentOrSigned />;
+};
+
+const SentOrSigned = () => {
   const { t } = useTranslation();
   const signed = window.location?.search?.includes("docid");
   const sent = window.location?.search?.includes("message");
@@ -78,7 +139,11 @@ const DocSuccessPage = () => {
     <>
       {/* Confetti Effect */}
       {showConfetti && (
-        <Confetti width={window.innerWidth} height={window.innerHeight} />
+        <Confetti
+          width={window.innerWidth}
+          height={window.innerHeight}
+          recycle={false}
+        />
       )}
       {sent ? (
         <div className="min-h-screen flex flex-col items-center justify-center p-3 md:p-8 text-center">

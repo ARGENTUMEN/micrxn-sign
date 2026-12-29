@@ -1,0 +1,386 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Fork addition: the pages a signer sees (html.msign-signer, set by
+ * components/signer/useSignerPage.js). Sizes are in rem so that they follow
+ * the text size the person chose; every control is at least 44 px. */
+html.msign-signer {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html.msign-signer .msign-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+html.msign-signer .msign-app > * {
+  min-width: 0;
+}
+/* the licence line closes the page instead of floating over it */
+html.msign-signer .msign-app > [data-testid="source-code-link"] {
+  position: static;
+  order: 2;
+  margin-top: auto;
+  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+html.msign-signer [data-testid="source-code-link"] a {
+  display: inline-block;
+  padding: 0.5rem 0;
+}
+
+/* controls */
+html.msign-signer .op-btn,
+html.msign-signer select {
+  height: auto;
+  min-height: max(44px, 2.75rem);
+  min-width: 44px;
+  font-size: 1rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+html.msign-signer .op-btn {
+  padding: 0.5rem 1rem;
+  flex-shrink: 1;
+}
+html.msign-signer .op-btn.op-btn-circle {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+html.msign-signer .op-btn:focus-visible,
+html.msign-signer .msign-link:focus-visible,
+html.msign-signer input:focus-visible,
+html.msign-signer select:focus-visible {
+  outline: 3px solid #b45309;
+  outline-offset: 2px;
+}
+/* 16 px or more: a smaller field makes iOS zoom the page when it is focused */
+html.msign-signer input:not([type="checkbox"]):not([type="radio"]),
+html.msign-signer textarea {
+  font-size: max(16px, 1rem) !important;
+  min-height: max(44px, 2.75rem);
+  height: auto;
+}
+html.msign-signer .msign-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: #1d4ed8;
+  font-size: 1rem;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+html.msign-signer [type="checkbox"],
+html.msign-signer [type="radio"] {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+html.msign-signer dialog label,
+html.msign-signer .op-modal label {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+/* simple pages: access, messages, finished */
+html.msign-signer .msign-page {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 1rem;
+}
+html.msign-signer .msign-card {
+  width: 100%;
+  max-width: 34rem;
+  padding: 1.5rem 1.25rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: #1f2937;
+  box-shadow: 0 1px 6px rgba(6, 22, 47, 0.16);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+html.msign-signer .msign-card h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+html.msign-signer .msign-card p {
+  margin: 0 0 1rem;
+}
+html.msign-signer .msign-brand {
+  margin: 0 0 1rem;
+  font-weight: 700;
+  color: #4b5563;
+}
+html.msign-signer .msign-card label {
+  display: block;
+  margin: 0 0 0.375rem;
+  font-weight: 600;
+}
+html.msign-signer .msign-card .op-btn {
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+html.msign-signer .msign-code {
+  display: block;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.5rem;
+  border: 2px solid #64748b;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #111827;
+  font-size: 1.75rem !important;
+  letter-spacing: 0.25em;
+  text-align: center;
+  scroll-margin: 6rem;
+}
+html.msign-signer .msign-error {
+  padding: 0.75rem;
+  border-left: 4px solid #b91c1c;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+html.msign-signer .msign-notice {
+  text-align: center;
+}
+html.msign-signer .msign-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 2rem;
+  font-weight: 700;
+}
+html.msign-signer .msign-badge-ok {
+  background: #15803d;
+}
+html.msign-signer .msign-badge-info {
+  background: #334155;
+}
+html.msign-signer .msign-badge-warn {
+  background: #b91c1c;
+}
+
+/* the signing page: fills the screen, only the document scrolls */
+html.msign-signer .msign-sign {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 3.5rem);
+  height: calc(100dvh - 3.5rem);
+  min-height: 24rem;
+}
+html.msign-signer .msign-sign > .os-editor-artboard {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+}
+html.msign-signer .msign-sign .os-pdf-stage {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+}
+html.msign-signer .msign-sign .os-pdf-stage > .os-pdf-tools {
+  display: none;
+}
+html.msign-signer .msign-sign .os-pdf-stage > div:last-child {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+html.msign-signer .msign-sign [data-tut="pdfArea"] {
+  flex: 1 1 auto;
+  min-height: 10rem;
+  height: auto;
+}
+html.msign-signer .msign-sign .os-pdf-load-route {
+  overscroll-behavior: contain;
+}
+html.msign-signer .msign-banner {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+html.msign-signer .msign-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: #ffffff;
+  border-bottom: 1px solid #cbd5e1;
+}
+html.msign-signer .msign-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+html.msign-signer .msign-toolbar .op-btn {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: none;
+}
+html.msign-signer .msign-toolbar .op-btn:disabled {
+  opacity: 0.45;
+}
+html.msign-signer .msign-toolbar .msign-square {
+  width: max(44px, 2.75rem);
+  padding: 0;
+  font-size: 1.25rem;
+}
+html.msign-signer .msign-pages {
+  font-size: 0.9375rem;
+  color: #1e293b;
+}
+html.msign-signer .msign-actions {
+  order: 9;
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: #ffffff;
+  border-top: 1px solid #cbd5e1;
+}
+html.msign-signer .msign-actions .op-btn {
+  flex: 1 1 0;
+  padding: 0.5rem;
+}
+html.msign-signer .msign-actions .op-btn-primary {
+  flex-grow: 2;
+}
+html.msign-signer .msign-decline {
+  border: 1px solid #b91c1c;
+  background: #ffffff;
+  color: #991b1b;
+}
+html.msign-signer .os-recipient-rail,
+html.msign-signer .os-page-rail {
+  border-radius: 0 !important;
+}
+@media (max-width: 1099px) {
+  html.msign-signer .msign-sign .os-page-rail {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  html.msign-signer .msign-sign .os-recipient-rail {
+    display: none;
+  }
+}
+
+/* dialogs */
+html.msign-signer .op-modal {
+  position: fixed;
+}
+html.msign-signer .op-modal .op-modal-box {
+  width: min(95vw, 36rem);
+  min-width: 0;
+  max-width: 95vw;
+  max-height: calc(100% - 1rem);
+  overflow-y: auto;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+html.msign-signer .op-modal .op-modal-box span,
+html.msign-signer .op-modal .op-modal-box p,
+html.msign-signer .op-modal .op-modal-box li {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+html.msign-signer .op-modal h2,
+html.msign-signer .op-modal h3 {
+  font-size: 1.125rem;
+  padding-right: 3.25rem;
+}
+html.msign-signer .msign-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+html.msign-signer .msign-dialog-actions > .op-btn {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+
+/* signature pad */
+html.msign-signer .tabWidth,
+html.msign-signer .signatureCanvas {
+  max-width: 100%;
+}
+html.msign-signer .msign-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+html.msign-signer .msign-tabs button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #1e293b;
+  font-size: 1rem;
+}
+html.msign-signer .msign-tabs button[aria-selected="true"] {
+  background: #002864;
+  color: #ffffff;
+}
+html.msign-signer .signatureCanvas {
+  background: #ffffff;
+  touch-action: none;
+}
+html.msign-signer .msign-pen {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+html.msign-signer .msign-pen > span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+html.msign-signer .msign-pen[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px #0f172a;
+}

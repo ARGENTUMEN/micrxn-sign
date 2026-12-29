@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import SignatureCanvas from "react-signature-canvas";
 import { drawWidget } from "../../../constant/Utils";
 import { useSelector } from "react-redux";
@@ -6,6 +6,16 @@ import { useSelector } from "react-redux";
 //this component is used for signature widget "Draw tab" and prefill user Draw widget
 function Draw(props) {
   const { prefillImg } = useSelector((state) => state.widget);
+  // Fork addition: the canvas keeps the size it opened with. Phones resize the
+  // page when the address bar hides, the keyboard opens or the phone turns, and
+  // the drawing was lost or shifted.
+  useLayoutEffect(() => {
+    const canvas = props?.canvasRef.current?.getCanvas?.();
+    if (!canvas?.offsetWidth) return;
+    canvas.style.width = `${canvas.offsetWidth}px`;
+    canvas.style.height = `${canvas.offsetHeight}px`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     handleDrawResponse();
   }, [prefillImg]);
@@ -28,6 +38,7 @@ function Draw(props) {
       <SignatureCanvas
         ref={props?.canvasRef}
         penColor={props?.penColor}
+        clearOnResize={false}
         canvasProps={{
           className: `${
             props?.prefillCls

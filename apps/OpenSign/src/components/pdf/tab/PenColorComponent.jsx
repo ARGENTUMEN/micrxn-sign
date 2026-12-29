@@ -3,13 +3,6 @@ import { useTranslation } from "react-i18next";
 
 const ALLOWED_COLORS = ["blue", "red", "black"];
 
-const COLOR_CLASS = {
-  blue: "text-blue-600",
-  red: "text-red-600",
-  black: "text-black",
-  white: "text-white"
-};
-
 function PenColorComponent({
   providedColors,
   penColor,
@@ -43,17 +36,22 @@ function PenColorComponent({
       {pensList.map((color) => {
         const selected = penColor === color;
         return (
-          <i
+          <button
             key={color}
-            role="button"
-            tabIndex={0}
-            aria-label={`Select ${color} pen`}
+            type="button"
+            aria-label={t(`signer.pen-${color}`)}
+            aria-pressed={selected}
             onClick={() => {
               setPenColor?.(color);
               convertToImg && convertToImg?.(fontSelect, typedSignature, color);
             }}
-            className={`${COLOR_CLASS[color] || "text-base-content"} ${selected ? "border-current" : "border-white"} border-b-[2px] pb-0.5 cursor-pointer ${PEN_SIZE} fa-light fa-pen-nib`}
-          ></i>
+            className={`msign-pen ${PEN_SIZE}`}
+          >
+            <span
+              className="block w-5 h-5 rounded-full"
+              style={{ background: color }}
+            ></span>
+          </button>
         );
       })}
     </div>

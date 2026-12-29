@@ -148,6 +148,14 @@ function PlaceholderType(props) {
     const lastWord = name.length > 1 ? `-${name[name.length - 1]}` : "";
     const title =
       props?.pos?.type === name[0] ? `${name[0]}${lastWord}` : widgetName;
+    // Fork change: a signature field reads "sign here" to its own signer and
+    // names the kind of field to the others.
+    if (type === "signature" && !props.isSignYourself && props.isNeedSign) {
+      return (
+        props?.pos?.options?.hint ||
+        t(isReadOnly ? "signer.field-other" : "signer.field-mine")
+      );
+    }
     return defaultData || props?.pos?.options?.hint || title;
   };
   // Convert rendered line heights back to PDF units before growing the widget.
@@ -221,7 +229,7 @@ function PlaceholderType(props) {
         : undefined;
       return props.pos.SignUrl ? (
         <img
-          alt="signature"
+          alt={t("widgets-name.signature")}
           draggable="false"
           src={props.pos.SignUrl}
           style={sigImgStyle}
@@ -692,7 +700,7 @@ function PlaceholderType(props) {
         </div>
       ) : widgetValue ? (
         <img
-          alt="signature"
+          alt={t("widgets-name.signature")}
           draggable="false"
           src={widgetValue}
           className={`${props.pos.signatureType !== "type" ? "object-contain" : ""} w-full h-full select-none-cls`}

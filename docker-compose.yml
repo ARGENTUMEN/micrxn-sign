@@ -7,6 +7,10 @@
 #   MICRXN_SIGN_CLIENT_IMAGE      optional image name; default micrxn-sign-client:<commit>
 #   HOST_URL                      public address served by the proxy, e.g. https://sign.example.org
 #   MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD
+#   MICRXN_LANGUAGE               recommended: es. Language of the e-mails, the completion
+#                                 record and the signer's pages; unset keeps English
+#                                 e-mails and the browser's language on the pages
+#   MICRXN_TIMEZONE               IANA zone of the dates printed in Spanish, e.g. America/Mexico_City
 # The server reads its own settings from server.env (see MICRXN-SIGN.md for
 # the names). Each container receives only what it needs: the database gets
 # its two passwords, the client two public values, the proxy its address.
@@ -33,6 +37,8 @@ services:
       - SERVER_URL=${HOST_URL:?set HOST_URL}/api/app
       - PUBLIC_URL=${HOST_URL}
       - MICRXN_PUBLIC_APP_URL=${HOST_URL}
+      - MICRXN_LANGUAGE=${MICRXN_LANGUAGE:-}
+      - MICRXN_TIMEZONE=${MICRXN_TIMEZONE:-}
       - MONGODB_URI=mongodb://micrxn_sign_app:${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD}@mongo:27017/OpenSignDB?authSource=OpenSignDB
     networks:
       - app-network
@@ -67,6 +73,7 @@ services:
     environment:
       - NODE_ENV=production
       - REACT_APP_APPID=${APP_ID:-opensign}
+      - REACT_APP_DEFAULT_LANGUAGE=${MICRXN_LANGUAGE:-}
       - REACT_APP_SOURCE_CODE_URL=${MICRXN_SOURCE_CODE_URL:-https://github.com/ARGENTUMEN/micrxn-sign}
     networks:
       - app-network

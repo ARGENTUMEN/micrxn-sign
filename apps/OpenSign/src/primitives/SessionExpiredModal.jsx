@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { sessionStatus } from "../redux/reducers/userReducer";
 import Parse from "parse";
 import ModalUi from "./ModalUi";
+import SignerNotice from "../components/signer/SignerNotice";
 
 const SessionExpiredModal = () => {
   const { t } = useTranslation();
@@ -22,6 +23,12 @@ const SessionExpiredModal = () => {
       navigate("/", { replace: true, state: { from: location } });
     }
   };
+
+  // Fork addition: a signer has no account to log in to; the way back is the
+  // signing link.
+  if (location.pathname.startsWith("/load/")) {
+    return <SignerNotice kind="session" />;
+  }
 
   return (
     <ModalUi showHeader={false} isOpen={true} showClose={false}>

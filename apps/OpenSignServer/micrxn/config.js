@@ -24,6 +24,9 @@ export function deriveKey(label) {
 }
 
 export const config = {
+  // language and time zone of what a signer receives (see locale.js)
+  language: () => raw('MICRXN_LANGUAGE').toLowerCase(),
+  timeZone: () => raw('MICRXN_TIMEZONE'),
   serviceToken: () => raw('MICRXN_SERVICE_TOKEN'),
   serviceOwnerEmail: () => raw('MICRXN_SERVICE_OWNER_EMAIL').toLowerCase(),
   bootstrapSecret: () => raw('MICRXN_BOOTSTRAP_SECRET'),

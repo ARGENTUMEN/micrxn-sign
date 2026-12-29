@@ -7,6 +7,8 @@ import {
   fetchBrandImage,
   resolveBrandContext,
 } from '../../../utils/brandContext.js';
+import { isSpanish } from '../../../micrxn/locale.js';
+import renderConstancia from '../../../micrxn/constancia.js';
 
 const formatDateStr = (dateStr, DateFormat, timezone, Is12Hr) => {
   if (!dateStr) return '';
@@ -16,6 +18,7 @@ const formatDateStr = (dateStr, DateFormat, timezone, Is12Hr) => {
 };
 
 export default async function GenerateCertificate(docDetails) {
+  if (isSpanish()) return renderConstancia(docDetails);
   const timezone = docDetails?.ExtUserPtr?.Timezone || '';
   const Is12Hr = docDetails?.ExtUserPtr?.Is12HourTime || false;
   const DateFormat = docDetails?.ExtUserPtr?.DateFormat || 'MM/DD/YYYY';

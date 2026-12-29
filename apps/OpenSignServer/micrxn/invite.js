@@ -2,6 +2,8 @@
 // MICRXN Sign fork: optional invitation e-mail carrying the signing link.
 import sendSystemMail from '../cloud/parsefunction/sendSystemMail.js';
 import { escapeHtml, renderDocumentEmail, resolveBrandContext } from '../utils/brandContext.js';
+import { isSpanish } from './locale.js';
+import { invitationMail } from './mailEs.js';
 import { loadDocument } from './status.js';
 
 // Returns { ok } - and { final: true } when retrying cannot help (the
@@ -12,7 +14,8 @@ export async function sendSigningInvitation({ docId, contactId, url }) {
     const signer = doc?.Signers?.find(s => s.objectId === contactId);
     if (!doc || !signer?.Email || doc.IsCompleted === true || doc.IsDeclined === true) return { ok: false, final: true };
     const brand = resolveBrandContext({});
-    const html = renderDocumentEmail({
+    const es = isSpanish() ? invitationMail({ brand, doc, signer, url }) : null;
+    const html = es?.html || renderDocumentEmail({
       context: brand,
       heading: 'Signature requested',
       contentHtml:
@@ -26,8 +29,9 @@ export async function sendSigningInvitation({ docId, contactId, url }) {
         extUserId: doc.ExtUserPtr?.objectId,
         from: brand.senderName,
         recipient: signer.Email,
-        subject: `Signature requested: ${doc.Name || 'document'}`,
+        subject: es?.subject || `Signature requested: ${doc.Name || 'document'}`,
         html,
+        ...(es ? { text: es.text } : {}),
       },
     });
     return { ok: res?.status === 'success', email: signer.Email };

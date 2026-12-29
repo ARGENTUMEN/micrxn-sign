@@ -67,6 +67,7 @@ export default async function getDocument(request) {
         Name: json.Name,
         IsCompleted: false,
         IsDeclined: json.IsDeclined === true,
+        DeclineKind: json.IsDeclined === true ? json.DeclineKind || '' : '',
         DeclineReason: json.DeclineReason || '',
         ExpiryDate: json.ExpiryDate,
         Signers: [],

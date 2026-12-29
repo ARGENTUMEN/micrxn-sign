@@ -42,6 +42,8 @@ import {
 import { emitEvent } from '../../../micrxn/events.js';
 import { fileUrlWithToken, storeFile } from '../../../micrxn/files.js';
 import { enqueueInvitation } from '../../../micrxn/invitations.js';
+import { isSpanish } from '../../../micrxn/locale.js';
+import { completedMail, signedNoticeMail } from '../../../micrxn/mailEs.js';
 import { sha256Hex, withLock } from '../../../micrxn/util.js';
 
 const deploymentBrand = resolveDeploymentBrand();
@@ -95,6 +97,7 @@ async function sendNotifyMail(doc, signUser, mailProvider, publicUrl) {
         html: body,
         mailProvider: mailProvider,
       };
+      if (isSpanish()) Object.assign(params, signedNoticeMail({ brand, doc, signer: signUser, url: viewDocUrl }));
       await sendSystemMail({ params });
     }
   } catch (err) {
@@ -126,8 +129,11 @@ async function sendCompletedMail(obj) {
     contentHtml: `<p style='padding:20px;font-family:system-ui;font-size:14px'>All parties have successfully signed the document <b>"${escapeHtml(pdfName)}"</b>. Kindly download the document from the attachment.</p>`,
     senderEmail: sender.Email,
   });
+  let text;
+  if (isSpanish()) ({ subject, html: body, text } = completedMail({ brand, doc }));
 
   if (obj?.isCustomMail) {
+    text = undefined;
     const tenant = sender?.TenantId;
     if (tenant) {
       subject = tenant?.CompletionSubject ? tenant?.CompletionSubject : subject;
@@ -196,6 +202,7 @@ async function sendCompletedMail(obj) {
     subject: subject,
     pdfName: pdfName,
     html: body,
+    ...(text ? { text, certificateName: 'constancia.pdf' } : {}),
     mailProvider: obj.mailProvider,
     bcc: updatedBcc?.length > 0 ? updatedBcc : '',
     cc: Cc?.length > 0 ? Cc : '',
@@ -223,7 +230,7 @@ async function buildCertificate(doc, p12Buffer, passphrase) {
   //  `pdflibAddPlaceholder` is used to add code of only digitial sign in certificate
   pdflibAddPlaceholder({
     pdfDoc: certificatePdf,
-    reason: `Digitally signed by ${eSignName}.`,
+    reason: isSpanish() ? `Sellado digitalmente por ${eSignName}.` : `Digitally signed by ${eSignName}.`,
     location: 'n/a',
     name: eSignName,
     contactInfo: eSigncontact,
@@ -248,7 +255,7 @@ async function processPdf(PdfBuffer, reason) {
   form.flatten();
   Placeholder({
     pdfDoc: pdfDoc,
-    reason: `Digitally signed by ${eSignName} for ${reason}`,
+    reason: isSpanish() ? `Sellado digitalmente por ${eSignName} para ${reason}` : `Digitally signed by ${eSignName} for ${reason}`,
     location: 'n/a',
     name: eSignName,
     contactInfo: eSigncontact,
@@ -441,6 +448,8 @@ async function signDocument(req, docId) {
   }
   // The signer has acted: that session ends here. Completion ends them all.
   await destroySignerSessions(isCompleted ? { docId } : { docId, userId: req.user.id });
-  return { status: 'success', data: fileUrlWithToken(signedUrl) };
+  // `completed` tells the signer's page which closing message to show: the
+  // session no longer exists, so the page cannot ask.
+  return { status: 'success', data: fileUrlWithToken(signedUrl), completed: isCompleted };
 }
 export default PDF;

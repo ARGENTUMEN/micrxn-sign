@@ -41,7 +41,7 @@ function UploadImage(props) {
               className={`${props?.currWidgetsDetails?.type === "initials" ? "intialSignatureCanvas" : "signatureCanvas"} bg-white border-[1.3px] border-gray-300 mb-[6px] overflow-hidden`}
             >
               <img
-                alt="print img"
+                alt={t("signature")}
                 ref={getImageRef(props?.currWidgetsDetails?.key)}
                 src={props?.image?.src}
                 draggable="false"

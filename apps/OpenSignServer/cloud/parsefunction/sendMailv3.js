@@ -9,7 +9,7 @@ async function sendMailProvider(req) {
   const brand = resolveBrandContext({});
   const extUserId = req.params?.extUserId || '';
   const senderEmail = '';
-  const reportMsg = renderComplaintFooter(brand, extUserId, senderEmail);
+  const reportMsg = renderComplaintFooter(brand, extUserId, senderEmail, req.params?.html);
 
   const mailgunApiKey = process.env.MAILGUN_API_KEY;
   let transporterSMTP;

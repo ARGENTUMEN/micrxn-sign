@@ -5,6 +5,7 @@
 // the link points at that exact commit. REACT_APP_SOURCE_CODE_URL overrides
 // the repository URL.
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { getEnv } from "../constant/Utils";
 import { serverUrl_fn } from "../constant/appinfo";
 
@@ -12,6 +13,7 @@ const DEFAULT_SOURCE_CODE_URL = "https://github.com/ARGENTUMEN/micrxn-sign";
 const isHttp = (value) => /^https?:\/\//i.test(value || "");
 
 function SourceCodeLink() {
+  const { t } = useTranslation();
   const configured = (getEnv()?.REACT_APP_SOURCE_CODE_URL || "").trim();
   const [version, setVersion] = useState(null);
   useEffect(() => {
@@ -44,9 +46,9 @@ function SourceCodeLink() {
       className="fixed bottom-1 left-2 z-[60] text-[11px] bg-base-100/90 px-2 py-[2px] rounded shadow"
     >
       <a href={url} target="_blank" rel="noopener noreferrer" className="underline">
-        Source code{commit ? ` (${commit.slice(0, 7)})` : ""}
+        {t("signer.source-code")}{commit ? ` (${commit.slice(0, 7)})` : ""}
       </a>
-      <span> · Based on OpenSign (AGPL-3.0)</span>
+      <span> · {t("signer.based-on")}</span>
     </div>
   );
 }

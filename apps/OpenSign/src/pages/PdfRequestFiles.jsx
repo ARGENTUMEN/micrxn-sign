@@ -4,12 +4,19 @@ import { PDFDocument } from "pdf-lib";
 import "../styles/signature.css";
 import Parse from "parse";
 import axios from "axios";
+import { useNavigate } from "react-router";
 import { useDispatch, useSelector } from "react-redux";
+import SignerNotice from "../components/signer/SignerNotice";
+import SignerToolbar from "../components/signer/SignerToolbar";
+import useSignerPage, {
+  forgetSignerSession
+} from "../components/signer/useSignerPage";
 import RenderAllPdfPage from "../components/pdf/RenderAllPdfPage";
 import Tour from "../primitives/Tour";
 import Confetti from "react-confetti";
 import moment from "moment";
 import {
+  setIsShowModal,
   setSaveSignCheckbox,
   setMyInitial,
   setDefaultSignImg,
@@ -31,6 +38,7 @@ import {
   contactBook,
   handleToPrint,
   handleDownloadCertificate,
+  handleDownloadPdf,
   getDefaultSignature,
   onClickZoomIn,
   onClickZoomOut,
@@ -166,6 +174,9 @@ function PdfRequestFiles(
     subject: ""
   });
   const isMobile = window.innerWidth < 767;
+  const navigate = useNavigate();
+  // Fork addition: a full-page message instead of the document (SignerNotice)
+  const [signerNotice, setSignerNotice] = useState(null);
   let isGuestSignFlow = false;
   let sendmail;
   let getDocId = "";
@@ -189,6 +200,7 @@ function PdfRequestFiles(
     getDocId = routeId[2];
     contactBookId = routeId?.[3] || "";
   }
+  useSignerPage(isGuestSignFlow);
   let getDocumentId =
     getDocId ||
     documentId;
@@ -236,6 +248,8 @@ function PdfRequestFiles(
 
 
   const fetchTenantDetails = async (contactId) => {
+    // Fork change: the server gives a signer nothing about any tenant.
+    if (isGuestSignFlow) return undefined;
     const user = JSON.parse(
       localStorage.getItem(
         `Parse/${localStorage.getItem("parseAppId")}/currentUser`
@@ -289,6 +303,38 @@ function PdfRequestFiles(
 
       //getting document details
       const documentData = await contractDocument(docId);
+      if (isGuestSignFlow) {
+        if (documentData?.result?.error) {
+          // no session, or one that has ended
+          forgetSignerSession();
+          setSignerNotice({ kind: "session" });
+          return;
+        }
+        if (!Array.isArray(documentData) || documentData.length === 0) {
+          setSignerNotice({ kind: "error" });
+          return;
+        }
+        if (documentData[0].closed) {
+          const { IsDeclined, DeclineKind, ExpiryDate } = documentData[0];
+          forgetSignerSession();
+          setSignerNotice(
+            IsDeclined
+              ? { kind: DeclineKind === "REVOKED" ? "revoked" : "declined" }
+              : {
+                  kind: "expired",
+                  detail: ExpiryDate?.iso
+                    ? t("signer.expired-on", {
+                        date: new Date(ExpiryDate.iso).toLocaleDateString(
+                          document.documentElement.lang || undefined,
+                          { day: "numeric", month: "long", year: "numeric" }
+                        )
+                      })
+                    : ""
+                }
+          );
+          return;
+        }
+      }
       // Filter out 'prefill' roles from the Placeholder array
       const filteredPlaceholder = documentData[0]?.Placeholders?.filter(
         (data) => data.Role !== "prefill"
@@ -359,11 +405,12 @@ function PdfRequestFiles(
           setPdfUrl(documentData[0].URL);
         }
         if (isCompleted) {
+          if (isGuestSignFlow) setCurrentSigner(false);
           setIsUiLoading(false);
           setIsLoading({ isLoad: false });
           setIsSigned(true);
           setAlreadySign(true);
-          setIsCelebration(true);
+          setIsCelebration(!isGuestSignFlow);
           setTimeout(() => setIsCelebration(false), 5000);
           if (!isSuccessPage) {
             const data = { isCertificate: true, isModal: true };
@@ -727,7 +774,7 @@ function PdfRequestFiles(
               //convert document url in array buffer format to use embed widgets in pdf using pdf-lib
               const arrayBuffer = await convertPdfArrayBuffer(url);
               if (arrayBuffer === "Error") {
-                setHandleError("Error: invalid document!");
+                setHandleError(t("signer.document-not-loaded"));
               } else {
                 pdfArrBuffer = arrayBuffer;
               }
@@ -758,7 +805,7 @@ function PdfRequestFiles(
                 setHandleError(t("something-went-wrong-mssg"));
               }
             } else {
-              setHandleError("Document not Found!");
+              setHandleError(t("no-data"));
             }
             try {
               const pdfDoc = await PDFDocument.load(pdfArrBuffer);
@@ -790,7 +837,14 @@ function PdfRequestFiles(
                   widgets,
                       "Signed"
                 );
-                if (resSign && resSign.status === "success") {
+                if (isGuestSignFlow && resSign?.status === "success") {
+                  // Fork change: the server has just ended this session, so
+                  // nothing else is asked with it.
+                  finishAsSigner(resSign);
+                } else if (isGuestSignFlow && resSign?.notice) {
+                  forgetSignerSession();
+                  setSignerNotice({ kind: resSign.notice });
+                } else if (resSign && resSign.status === "success") {
                   dispatch(setTypedSignFont("Fasthand"));
                   resSign.data &&
                     (await processAfterSignComplete({
@@ -802,15 +856,16 @@ function PdfRequestFiles(
                 } else {
                   setIsUiLoading(false);
                   setIsAlert({
-                    title: "Error",
+                    title: t("error"),
                     isShow: true,
-                    alertMessage: resSign.message
+                    alertMessage:
+                      resSign?.message || t("something-went-wrong-mssg")
                   });
                 }
               } else {
                 setIsUiLoading(false);
                 setIsAlert({
-                  title: "Error",
+                  title: t("error"),
                   isShow: true,
                   alertMessage: t("pdf-uncompatible", { appName: appName })
                 });
@@ -1036,6 +1091,55 @@ function PdfRequestFiles(
       window.location.href = `/success?${params}`;
     }
   };
+  // Fork addition: closes the signer's visit. The file address (short-lived,
+  // bound to this file) travels in the history state, never in the URL.
+  const finishAsSigner = (result) => {
+    const { Name, IsSendMail } = pdfDetails?.[0] || {};
+    forgetSignerSession();
+    navigate("/success", {
+      replace: true,
+      state: {
+        signer: {
+          completed: result.completed === true,
+          name: Name || "",
+          mailed: IsSendMail !== false,
+          file: result.data || ""
+        }
+      }
+    });
+  };
+  // The signers whose turn comes before this one and have not signed yet.
+  const isWaitingTurn = useMemo(() => {
+    const doc = pdfDetails?.[0];
+    if (!isGuestSignFlow || !doc?.SendinOrder || !signerObjectId) return false;
+    const order = (doc.Placeholders || []).map((x) => x.signerObjId);
+    const mine = order.indexOf(signerObjectId);
+    const signed = (doc.AuditTrail || [])
+      .filter((x) => x.Activity === "Signed")
+      .map((x) => x.UserPtr?.objectId);
+    return mine > 0 && order.slice(0, mine).some((x) => !signed.includes(x));
+  }, [isGuestSignFlow, pdfDetails, signerObjectId]);
+  // The first of this signer's fields that is still empty.
+  const nextEmptyField = () => {
+    const pages =
+      signerPos?.find((x) => x.signerObjId === signerObjectId)?.placeHolder ||
+      [];
+    for (const page of [...pages].sort((a, b) => a.pageNumber - b.pageNumber)) {
+      const field = page.pos?.find((x) => !x.options?.response && !x.SignUrl);
+      if (field) return { ...field, pageNumber: page.pageNumber };
+    }
+    return null;
+  };
+  const handleSignerSign = () => {
+    const field = nextEmptyField();
+    if (!field) {
+      handleSignPdf();
+      return;
+    }
+    setPageNumber(field.pageNumber);
+    setCurrWidgetsDetails(field);
+    dispatch(setIsShowModal({ [field.key]: true }));
+  };
   const handleSignPdf = async () => {
     setIsUiLoading(true);
       await embedWidgetsData();
@@ -1214,7 +1318,10 @@ function PdfRequestFiles(
       })
       .then(async (result) => {
         const res = result.data;
-        if (res) {
+        if (res && isGuestSignFlow) {
+          forgetSignerSession();
+          setSignerNotice({ kind: "declined-by-you" });
+        } else if (res) {
           const currentDecline = { currnt: "YouDeclined", isDeclined: true };
           setIsDecline(currentDecline);
           setIsUiLoading(false);
@@ -1224,7 +1331,7 @@ function PdfRequestFiles(
         console.log("error updating field is decline ", err);
         setIsUiLoading(false);
         setIsAlert({
-          title: "Error",
+          title: t("error"),
           isShow: true,
           alertMessage: t("something-went-wrong-mssg")
         });
@@ -1849,16 +1956,37 @@ function PdfRequestFiles(
     setIsLoading({ isLoad: false });
     setIsCompleted((prev) => ({ ...prev, isModal: false }));
   };
+  if (isGuestSignFlow && (signerNotice || handleError)) {
+    return (
+      <SignerNotice
+        kind={signerNotice?.kind || "error"}
+        detail={
+          signerNotice
+            ? signerNotice.detail
+            : handleError !== t("something-went-wrong-mssg")
+              ? handleError
+              : ""
+        }
+      />
+    );
+  }
+  const canSign =
+    currentSigner &&
+    !alreadySign &&
+    !isWaitingTurn &&
+    !isExpired &&
+    !isDecline?.isDeclined;
   return (
-    <>
+    <div>
           {isLoading.isLoad ? (
             <LoaderWithMsg isLoading={isLoading} />
           ) : handleError ? (
             <HandleError handleError={handleError} />
           ) : (
-            <div>
+            <div className={isGuestSignFlow ? "msign-sign" : undefined}>
               {!isAgree &&
                 currentSigner &&
+                !isWaitingTurn &&
                 !isExpired &&
                 !alreadySign &&
                 !isCompleted?.isCertificate &&
@@ -2023,7 +2151,7 @@ function PdfRequestFiles(
                   <div className=" w-full md:w-[95%] ">
                     {/* this modal is used show this document is already sign */}
                     <ModalUi
-                      isOpen={isCompleted.isModal}
+                      isOpen={isCompleted.isModal && !isGuestSignFlow}
                       portalToBody
                       title={t("document-signed")}
                       handleClose={handleCloseCompletedModal}
@@ -2125,6 +2253,53 @@ function PdfRequestFiles(
                       </div>
                     </ModalUi>
                     {/* pdf header which contain funish back button */}
+                    {isGuestSignFlow ? (
+                      <SignerToolbar
+                        pageNumber={pageNumber}
+                        allPages={allPages}
+                        changePage={changePage}
+                        zoomIn={clickOnZoomIn}
+                        zoomOut={clickOnZoomOut}
+                        onDownload={() =>
+                          handleDownloadPdf(
+                            pdfDetails,
+                            setIsDownloading,
+                            pdfBase64Url
+                          )
+                        }
+                        onCertificate={
+                          isCompleted.isCertificate
+                            ? () =>
+                                handleDownloadCertificate(
+                                  pdfDetails,
+                                  setIsDownloading
+                                )
+                            : undefined
+                        }
+                        onDecline={
+                          canSign
+                            ? () =>
+                                setIsDecline({
+                                  currnt: "Sure",
+                                  isDeclined: true
+                                })
+                            : undefined
+                        }
+                        onSign={canSign ? handleSignerSign : undefined}
+                        signLabel={
+                          nextEmptyField() ? t("signer.sign") : t("finish")
+                        }
+                        message={
+                          isCompleted.isCertificate
+                            ? t("signer.banner-completed")
+                            : alreadySign
+                              ? t("signer.banner-signed")
+                              : isWaitingTurn
+                                ? t("signer.banner-not-turn")
+                                : ""
+                        }
+                      />
+                    ) : (
                     <Header
                       isPdfRequestFiles={
                             true
@@ -2152,6 +2327,7 @@ function PdfRequestFiles(
                       pdfBase64={pdfBase64Url}
                       isGuestSignFlow={isGuestSignFlow}
                     />
+                    )}
 
                     <div
                       ref={divRef}
@@ -2203,6 +2379,7 @@ function PdfRequestFiles(
                           signBtnPosition={signBtnPosition}
                           addPositionOfSignature={addPositionOfSignature}
                           closeWidgetTour={closeTour}
+                          fillHeight={isGuestSignFlow}
                         />
                       )}
                     </div>
@@ -2302,7 +2479,7 @@ function PdfRequestFiles(
               </div>
             </div>
           )}
-          {currentSigner && isShowModal[currWidgetsDetails?.key] && (
+          {currentSigner && !isWaitingTurn && isShowModal[currWidgetsDetails?.key] && (
             <WidgetsValueModal
               key={currWidgetsDetails?.key}
               xyPosition={signerPos}
@@ -2353,7 +2530,7 @@ function PdfRequestFiles(
             handleSaveFontSize={handleSaveFontSize}
             currWidgetsDetails={currWidgetsDetails}
           />
-    </>
+    </div>
   );
 }
 export default PdfRequestFiles;

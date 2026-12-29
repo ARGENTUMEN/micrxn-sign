@@ -67,7 +67,7 @@ function App() {
   }, []);
 
   return (
-    <div className="bg-base-200">
+    <div className="bg-base-200 msign-app">
       <SourceCodeLink />
       {isloading ? (
         <AppLoader />

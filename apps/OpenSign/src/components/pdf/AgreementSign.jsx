@@ -13,14 +13,15 @@ function AgreementSign(props) {
           <div className="flex flex-row items-center">
             <div className="text-[11px] md:text-base text-base-content">
               <span>{t("agree-p1")}</span>
-              <span
-                className="font-bold text-blue-600 cursor-pointer"
+              <button
+                type="button"
+                className="msign-link font-bold text-blue-600 cursor-pointer"
                 onClick={() => {
                   setIsShowAgreeTerms(true);
                 }}
               >
                 {t("agree-p2")}
-              </span>
+              </button>
               <span> {t("agree-p3")}</span>
             </div>
           </div>

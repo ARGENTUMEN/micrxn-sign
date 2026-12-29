@@ -1,3 +1,4 @@
+import { isSpanish } from '../micrxn/locale.js';
 import { sourceLink } from '../micrxn/version.js';
 
 const OPEN_SIGN_NAME = 'OpenSign™';
@@ -266,12 +267,19 @@ export function renderEmailHeading(context, heading) {
 // code of this service can be obtained.
 export function renderSourceFooter() {
   const url = escapeHtml(sourceLink());
+  if (isSpanish()) {
+    return `<p style="font-size:12px;color:#4b5563;text-align:center;">Este servicio usa software libre basado en OpenSign (AGPL-3.0). Código fuente: <a href="${url}" style="word-break:break-all">${url}</a></p>`;
+  }
   return `<p style="font-size:12px;color:grey;text-align:center;">This service runs free software based on OpenSign (AGPL-3.0). Source code: <a href="${url}">${url}</a></p>`;
 }
 
 export function renderAutomatedEmailFooter(context, senderEmail = '') {
   const productName = escapeHtml(context?.productName || '');
   const sender = escapeHtml(senderEmail);
+  if (isSpanish()) {
+    const contact = sender ? ` Si tienes dudas sobre el documento, escribe a ${sender}.` : '';
+    return `<div style="font-family:system-ui,Arial,sans-serif"><p style="font-size:13px;color:#4b5563;text-align:center;">Correo automático de ${productName}.${contact}</p>${renderSourceFooter()}</div>`;
+  }
   const senderText = sender
     ? ` For any queries regarding this email, please contact the sender ${sender} directly.`
     : '';
@@ -280,7 +288,10 @@ export function renderAutomatedEmailFooter(context, senderEmail = '') {
 
 export function renderDocumentEmail({ context, heading, contentHtml, senderEmail = '' }) {
   return (
-    "<html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'/></head><body><div style='background-color:#f5f5f5;padding:20px'><div style='background-color:white'>" +
+    (isSpanish()
+      ? "<!DOCTYPE html><html lang='es-MX'><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'/><meta name='viewport' content='width=device-width, initial-scale=1'/></head>"
+      : "<html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'/></head>") +
+    "<body><div style='background-color:#f5f5f5;padding:20px'><div style='background-color:white'>" +
     `<div>${renderEmailLogo(context, { padding: true })}</div>` +
     renderEmailHeading(context, heading) +
     `<div>${contentHtml}</div></div>` +
@@ -289,9 +300,16 @@ export function renderDocumentEmail({ context, heading, contentHtml, senderEmail
   );
 }
 
-export function renderComplaintFooter(context, extUserId = '', senderEmail = '') {
+export function renderComplaintFooter(context, extUserId = '', senderEmail = '', messageHtml = '') {
   const productName = escapeHtml(context?.productName || '');
   const complaintsEmail = parseEmail(context?.contacts?.complaintsEmail);
+  if (isSpanish()) {
+    // the source link is added unless the message already carries it
+    const source = String(messageHtml).includes(escapeHtml(sourceLink())) ? '' : renderSourceFooter();
+    return (complaintsEmail
+      ? `<p style="font-size:13px;color:#4b5563;text-align:center;">Si crees que este correo es abusivo, avisa a <a href="mailto:${escapeHtml(complaintsEmail)}">${escapeHtml(complaintsEmail)}</a>.</p>`
+      : '') + source;
+  }
   if (!complaintsEmail) {
     return `<p style="font-size: 13px; color:grey; text-align: center;">If you think this email is inappropriate or spam, you may file a complaint with ${productName}.</p>` + renderSourceFooter();
   }

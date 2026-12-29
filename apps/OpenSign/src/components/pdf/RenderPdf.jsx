@@ -1146,7 +1146,9 @@ function RenderPdf(props) {
             : isGuestSigner
               ? "0 0 0 2px var(--os-stage)"
               : "rgba(17, 12, 46, 0.15) 0px 48px 100px 0px",
-          height: isMobile
+          height: props.fillHeight
+            ? "100%"
+            : isMobile
             ? isLoadRoute
               ? scaledHeight
               : isGuestSigner

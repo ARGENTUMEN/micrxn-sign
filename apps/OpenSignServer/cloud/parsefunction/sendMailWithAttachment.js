@@ -20,7 +20,7 @@ async function sendMailProvider(params) {
   const brand = resolveBrandContext({});
   const extUserId = params?.extUserId || '';
   const senderEmail = '';
-  const reportMsg = renderComplaintFooter(brand, extUserId, senderEmail);
+  const reportMsg = renderComplaintFooter(brand, extUserId, senderEmail, params?.html);
 
   const mailgunApiKey = process.env.MAILGUN_API_KEY;
   let transporterSMTP;
@@ -121,7 +121,7 @@ async function sendMailProvider(params) {
               //  `certificateBuffer` used to create buffer from pdf file
               const certificateBuffer = fs.readFileSync(certificatePath);
               const certificate = {
-                filename: 'certificate.pdf',
+                filename: params.certificateName || 'certificate.pdf',
                 content: smtpenable ? certificateBuffer : undefined, //fs.readFileSync('./exports/exported_file_1223.pdf'),
                 data: smtpenable ? undefined : certificateBuffer,
               };

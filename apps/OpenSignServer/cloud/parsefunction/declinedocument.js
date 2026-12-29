@@ -8,6 +8,8 @@ import {
   isExpired,
   isOwner,
 } from '../../micrxn/actors.js';
+import { isSpanish } from '../../micrxn/locale.js';
+import { declinedMail } from '../../micrxn/mailEs.js';
 import { emitEvent } from '../../micrxn/events.js';
 import { withLock } from '../../micrxn/util.js';
 
@@ -28,7 +30,10 @@ async function sendDeclineMail(doc, publicUrl, userId, reason) {
     const signerEmail = signUser?.signerPtr?.Email || signUser?.email || '';
     const viewDocUrl = `${publicUrl}/recipientSignPdf/${doc.objectId}`;
     const subject = `Document "${pdfName}" has been declined by ${signerName}`;
-    const body = renderDocumentEmail({
+    const es = isSpanish()
+      ? declinedMail({ brand, doc, signer: { Name: signerName, Email: signerEmail }, reason, url: viewDocUrl })
+      : null;
+    const body = es?.html || renderDocumentEmail({
       context: brand,
       heading: `Document declined by ${signerName}`,
       contentHtml:
@@ -43,7 +48,8 @@ async function sendDeclineMail(doc, publicUrl, userId, reason) {
       extUserId: sender.objectId,
       from: brand.senderName,
       recipient: creatorEmail,
-      subject: subject,
+      subject: es?.subject || subject,
+      ...(es ? { text: es.text } : {}),
       pdfName: pdfName,
       html: body,
     };

@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from "../constant/productName";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
 import axios from "axios";
 import {
@@ -9,17 +9,51 @@ import {
   contractUsers,
   saveLanguageInLocal
 } from "../constant/Utils";
-import { PRODUCT_LOGO as logo } from "../constant/productName";
 import { appInfo } from "../constant/appinfo";
 import Parse from "parse";
 import { useTranslation } from "react-i18next";
 import SelectLanguage from "../components/pdf/SelectLanguage";
 import LoaderWithMsg from "../primitives/LoaderWithMsg";
-import ModalUi from "../primitives/ModalUi";
-import Loader from "../primitives/Loader";
+import SignerNotice from "../components/signer/SignerNotice";
+import useSignerPage, {
+  rememberSignerLink
+} from "../components/signer/useSignerPage";
+import { LANGUAGE_CHOICE_KEY } from "../i18n";
+
+// The step survives a reload of the tab: on a phone, going to the mail app to
+// read the code often reloads the page.
+const STEP_KEY = "msign.code-step";
+const STEP_MS = 10 * 60 * 1000;
+const readStep = (contactId) => {
+  try {
+    const step = JSON.parse(sessionStorage.getItem(STEP_KEY) || "null");
+    return step?.contactId === contactId && Date.now() - step.at < STEP_MS;
+  } catch {
+    return false;
+  }
+};
+const saveStep = (contactId) => {
+  try {
+    sessionStorage.setItem(
+      STEP_KEY,
+      JSON.stringify({ contactId, at: Date.now() })
+    );
+  } catch {
+    // no storage: a reload starts again at "send me a code"
+  }
+};
+// The server locks a signer out after this many wrong codes (its default) and
+// deliberately never says so; the page counts its own attempts to explain it.
+const ATTEMPTS_BEFORE_LOCK = 5;
 
 function GuestLogin() {
   const { t, i18n } = useTranslation();
+  useSignerPage();
+  const codeInput = useRef(null);
+  const [notice, setNotice] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [codeInfo, setCodeInfo] = useState("");
+  const [failures, setFailures] = useState(0);
   const { id, userMail, contactBookId, base64url } = useParams();
   const navigate = useNavigate();
   const [email, setEmail] = useState(
@@ -32,7 +66,6 @@ function GuestLogin() {
     isLoad: true,
     message: t("loading-mssg")
   });
-  const [appLogo, setAppLogo] = useState("");
   const [documentId, setDocumentId] = useState(id);
   const [contactId, setContactId] = useState(contactBookId);
   const [sendmail, setSendmail] = useState();
@@ -79,11 +112,12 @@ function GuestLogin() {
 
   //function generate serverUrl and parseAppId from url and save it in local storage
   const handleServerUrl = async () => {
-      setAppLogo(logo);
     const favicon = localStorage.getItem("favicon");
 
+    const language = localStorage.getItem(LANGUAGE_CHOICE_KEY);
     localStorage.clear(); // Clears everything
-    localStorage.setItem("favicon", favicon);
+    if (language) localStorage.setItem(LANGUAGE_CHOICE_KEY, language);
+    if (favicon) localStorage.setItem("favicon", favicon);
     localStorage.setItem(
       "appname",
         PRODUCT_NAME
@@ -103,19 +137,32 @@ function GuestLogin() {
         const link = await Parse.Cloud.run("resolvesignlink", {
           token: base64url
         });
+        if (link.closed) {
+          setNotice(link.closed.toLowerCase());
+          return;
+        }
+        rememberSignerLink(window.location.pathname);
         setLinkToken(base64url);
         setDocumentId(link.docId);
         setContact((prev) => ({ ...prev, email: link.email }));
         setEmail(link.email);
         setContactId(link.contactId);
+        setEnterOtp(readStep(link.contactId));
         await navigateToDoc(link.docId, link.contactId);
       } catch (err) {
-        console.log("Err in resolve signing link", err);
-        setIsLoading({ isLoad: false });
+        console.log("Err in resolve signing link", err?.code);
+        // 101: the server does not know the link, or its deadline passed
+        setNotice(err?.code === 101 ? "bad-link" : "error");
       }
     } else if (!id) {
       //`atob` function is used to decode base64
-      const decodebase64 = atob(base64url);
+      let decodebase64;
+      try {
+        decodebase64 = atob(base64url);
+      } catch {
+        setNotice("bad-link");
+        return;
+      }
       //split url in array from '/'
       const checkSplit = decodebase64.split("/");
       setDocumentId(checkSplit[0]);
@@ -149,9 +196,15 @@ function GuestLogin() {
     }
   };
 
+  const isTooMany = (err) =>
+    err?.response?.status === 429 ||
+    /too many requests/i.test(`${err?.message || ""}`);
+
   //send email OTP function
   const SendOtp = async () => {
     setLoading(true);
+    setCodeError("");
+    setCodeInfo("");
     setEmail(email?.toLowerCase()?.replace(/\s/g, ""));
     try {
       const params = {
@@ -161,85 +214,93 @@ function GuestLogin() {
       };
       const Otp = await Parse.Cloud.run("SendOTPMailV1", params);
       if (Otp) {
-        setLoading(false);
+        if (EnterOTP) setCodeInfo(t("signer.code-resent"));
+        saveStep(contactId);
+        setOTP("");
         setEnterOtp(true);
       }
     } catch (error) {
-      alert(t("something-went-wrong-mssg"));
+      setCodeError(
+        t(isTooMany(error) ? "signer.too-many" : "something-went-wrong-mssg")
+      );
+    } finally {
       setLoading(false);
     }
-  };
-
-  const handleSendOTPBtn = async (e) => {
-    e.preventDefault();
-    await SendOtp();
   };
 
   //verify OTP send on via email
   const VerifyOTP = async (e) => {
     e.preventDefault();
-    const serverUrl =
-      localStorage.getItem("baseUrl") && localStorage.getItem("baseUrl");
-    const parseId =
-      localStorage.getItem("parseAppId") && localStorage.getItem("parseAppId");
-    if (OTP) {
-      setLoading(true);
-      try {
-        let url = `${serverUrl}functions/AuthLoginAsMail`;
-        const headers = {
-          "Content-Type": "application/json",
-          "X-Parse-Application-Id": parseId
-        };
-        let body = {
-          email: email?.toLowerCase()?.replace(/\s/g, ""),
-          otp: OTP,
-          docId: documentId,
-          ...(linkToken ? { token: linkToken } : {})
-        };
-        let user = await axios.post(url, body, { headers: headers });
-        if (user.data.result === "Invalid Otp") {
-          alert(t("invalid-otp"));
-          setLoading(false);
-        } else if (user.data.result === "user not found!") {
-          alert(t("user-not-found"));
-          setLoading(false);
-        } else {
-          let _user = user.data.result;
-          await Parse.User.become(_user.sessionToken);
-          const parseId = localStorage.getItem("parseAppId");
-          if (_user) {
-            localStorage.setItem("accesstoken", _user?.sessionToken);
-            localStorage.setItem("UserInformation", JSON.stringify(_user));
-            localStorage.setItem(
-              `Parse/${parseId}/currentUser`,
-              JSON.stringify(_user)
-            );
-          }
-          const contractUserDetails = await contractUsers();
-          if (contractUserDetails && contractUserDetails.length > 0) {
-            localStorage.setItem(
-              "Extand_Class",
-              JSON.stringify(contractUserDetails)
-            );
-          }
-          setLoading(false);
-          if (sendmail === "false") {
-            navigate(
-              `/load/recipientSignPdf/${documentId}/${contactId}?sendmail=${sendmail}`
-            );
-          } else {
-            navigate(`/load/recipientSignPdf/${documentId}/${contactId}`);
-          }
-        }
-      } catch (error) {
-        console.log("err ", error);
+    setCodeInfo("");
+    if (!/^\d{6}$/.test(OTP)) {
+      setCodeError(t("signer.code-format"));
+      codeInput.current?.focus();
+      return;
+    }
+    const serverUrl = localStorage.getItem("baseUrl");
+    const parseId = localStorage.getItem("parseAppId");
+    setCodeError("");
+    setLoading(true);
+    try {
+      const url = `${serverUrl}functions/AuthLoginAsMail`;
+      const headers = {
+        "Content-Type": "application/json",
+        "X-Parse-Application-Id": parseId
+      };
+      const body = {
+        email: email?.toLowerCase()?.replace(/\s/g, ""),
+        otp: OTP,
+        docId: documentId,
+        ...(linkToken ? { token: linkToken } : {})
+      };
+      const user = await axios.post(url, body, { headers: headers });
+      const _user = user.data.result;
+      if (!_user?.sessionToken) {
+        const count = failures + 1;
+        setFailures(count);
+        setOTP("");
+        setCodeError(
+          t(
+            count >= ATTEMPTS_BEFORE_LOCK
+              ? "signer.code-locked"
+              : "signer.code-wrong"
+          )
+        );
         setLoading(false);
+        setTimeout(() => codeInput.current?.focus(), 0);
+        return;
       }
-    } else {
-      alert(t("enter-otp-alert"));
+      await Parse.User.become(_user.sessionToken);
+      localStorage.setItem("accesstoken", _user.sessionToken);
+      localStorage.setItem("UserInformation", JSON.stringify(_user));
+      localStorage.setItem(
+        `Parse/${parseId}/currentUser`,
+        JSON.stringify(_user)
+      );
+      const contractUserDetails = await contractUsers();
+      if (contractUserDetails && contractUserDetails.length > 0) {
+        localStorage.setItem(
+          "Extand_Class",
+          JSON.stringify(contractUserDetails)
+        );
+      }
+      sessionStorage.removeItem(STEP_KEY);
+      setLoading(false);
+      if (sendmail === "false") {
+        navigate(
+          `/load/recipientSignPdf/${documentId}/${contactId}?sendmail=${sendmail}`
+        );
+      } else {
+        navigate(`/load/recipientSignPdf/${documentId}/${contactId}`);
+      }
+    } catch (error) {
+      console.log("err ", error?.message);
+      setCodeError(
+        t(isTooMany(error) ? "signer.too-many" : "something-went-wrong-mssg")
+      );
+      setLoading(false);
     }
   };
-
 
   const handleUserData = async (e) => {
     e.preventDefault();
@@ -281,97 +342,97 @@ function GuestLogin() {
     }
   };
 
+  if (notice) return <SignerNotice kind={notice} />;
+
   return (
-    <div>
-
-      {/* OTP Verification Modal */}
-      {EnterOTP && (
-        <ModalUi
-          isOpen
-          title={t("otp-verification")}
-          handleClose={() => setEnterOtp(false)}
-        >
-          {loading ? (
-            <div className="h-[150px] flex justify-center items-center">
-              <Loader />
-            </div>
-          ) : (
-            <form onSubmit={(e) => VerifyOTP(e)}>
-              <div className="px-6 py-3 text-base-content">
-                <label className="mb-2">{t("enter-otp")}</label>
-                <input
-                  onInvalid={(e) =>
-                    e.target.setCustomValidity(t("input-required"))
-                  }
-                  onInput={(e) => e.target.setCustomValidity("")}
-                  required
-                  type="tel"
-                  pattern="[0-9]{6}"
-                  className="w-full op-input op-input-bordered op-input-sm focus:outline-none hover:border-base-content text-xs"
-                  placeholder={t("otp-placeholder")}
-                  value={OTP}
-                  onChange={(e) => setOTP(e.target.value)}
-                />
-              </div>
-              <div className="px-6 mb-3">
-                <button type="submit" className="op-btn op-btn-primary">
-                  {t("verify")}
-                </button>
-                <button
-                  className="op-btn op-btn-secondary ml-2"
-                  onClick={(e) => handleSendOTPBtn(e)}
-                >
-                  {t("resend")}
-                </button>
-              </div>
-            </form>
-          )}
-        </ModalUi>
-      )}
-
+    <div className="msign-page">
       {isLoading.isLoad ? (
         <LoaderWithMsg isLoading={isLoading} />
       ) : (
-        <div className="pb-1 md:pb-4 pt-10 md:px-10 lg:px-16">
-          <div className="md:p-4 lg:p-10 p-4 text-base-content bg-base-100 op-card shadow-md">
-            <div className="w-[250px] h-[66px] inline-block overflow-hidden mb-6">
-              {appLogo && (
-                <img
-                  src={appLogo}
-                  className="object-contain h-full"
-                  alt="logo"
-                />
-              )}
-            </div>
+        <>
+          <div className="msign-card">
+            <p className="msign-brand">{PRODUCT_NAME}</p>
             {contactId ? (
-              <div className="w-full md:w-[50%] text-base-content">
-                <h1 className="text-2xl md:text-[30px]">{t("welcome")}</h1>
-                <legend className="text-[12px] text-[#878787] mt-2 mb-1">
-                  {t("get-otp-alert")}
-                </legend>
-                <div className="p-[20px] outline outline-1 outline-slate-300/50 my-2 op-card shadow-md">
+              EnterOTP ? (
+                <form onSubmit={VerifyOTP} noValidate>
+                  <h1>{t("signer.code-title")}</h1>
+                  <p id="code-help">{t("signer.code-help", { email })}</p>
+                  {codeInfo && <p role="status">{codeInfo}</p>}
+                  {codeError && (
+                    <p id="code-error" role="alert" className="msign-error">
+                      {codeError}
+                    </p>
+                  )}
+                  <label htmlFor="signer-code">{t("signer.code-label")}</label>
                   <input
-                    type="email"
-                    name="email"
-                    value={email}
-                    className="op-input op-input-bordered op-input-sm focus:outline-none hover:border-base-content w-full disabled:text-[#5c5c5c] text-xs"
-                    disabled
-                  />
-                </div>
-                <div className="mt-3">
-                  <button
-                    className="op-btn op-btn-primary flex items-center"
-                    onClick={(e) => {
-                      e.preventDefault();
-                        SendOtp();
+                    id="signer-code"
+                    ref={codeInput}
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    className="msign-code"
+                    aria-describedby="code-help"
+                    aria-invalid={Boolean(codeError)}
+                    value={OTP}
+                    onFocus={(e) => {
+                      const input = e.currentTarget;
+                      // after the on-screen keyboard has opened
+                      setTimeout(
+                        () => input.scrollIntoView({ block: "center" }),
+                        300
+                      );
                     }}
+                    onChange={(e) =>
+                      setOTP(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                  />
+                  <button
+                    type="submit"
+                    className="op-btn op-btn-primary"
                     disabled={loading}
                   >
-                        <i className="fa-light fa-message-sms mr-2"></i>
-                        {loading ? t("loading") : t("get-verification-code")}
+                    {loading ? t("loading") : t("verify")}
+                  </button>
+                  <button
+                    type="button"
+                    className="op-btn"
+                    disabled={loading}
+                    onClick={SendOtp}
+                  >
+                    {t("resend")}
+                  </button>
+                  <p>{t("signer.code-missing")}</p>
+                </form>
+              ) : (
+                <div>
+                  <h1>{t("signer.welcome")}</h1>
+                  <p>{t("signer.welcome-text")}</p>
+                  <p>
+                    <strong>{email}</strong>
+                  </p>
+                  {codeError && (
+                    <p role="alert" className="msign-error">
+                      {codeError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="op-btn op-btn-primary"
+                    onClick={SendOtp}
+                    disabled={loading}
+                  >
+                    {loading ? t("loading") : t("get-verification-code")}
+                  </button>
+                  <button
+                    type="button"
+                    className="msign-link"
+                    onClick={() => setEnterOtp(true)}
+                  >
+                    {t("signer.have-code")}
                   </button>
                 </div>
-              </div>
+              )
             ) : (
               <div className="w-full md:w-[50%] text-base-content">
                 <h1 className="text-2xl md:text-[30px]">{t("welcome")}</h1>
@@ -506,7 +567,7 @@ function GuestLogin() {
             )}
           </div>
           <SelectLanguage />
-        </div>
+        </>
       )}
     </div>
   );

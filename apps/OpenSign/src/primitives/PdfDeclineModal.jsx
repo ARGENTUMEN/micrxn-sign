@@ -31,7 +31,11 @@ function CustomModal(props) {
 
   return (
     props.show && (
-      <dialog className="op-modal op-modal-open absolute z-[448]">
+      <dialog
+        role="dialog"
+        aria-modal="true"
+        aria-label={props?.headMsg}
+        className="op-modal op-modal-open absolute z-[448]">
         <div className="w-[95%] md:w-[60%] lg:w-[40%] op-modal-box p-0 overflow-y-auto hide-scrollbar text-sm">
           {props?.isLoader && (
             <div className="absolute h-full w-full flex flex-col justify-center items-center z-[999] bg-[#e6f2f2]/80">
@@ -71,13 +75,14 @@ function CustomModal(props) {
               <div className="mx-3 text-base-content">
                 <textarea
                   rows={3}
-                  placeholder="Reason (optional)"
+                  aria-label={t("signer.decline-reason")}
+                  placeholder={t("signer.decline-reason")}
                   className="px-4 op-textarea op-textarea-bordered focus:outline-none hover:border-base-content w-full text-xs"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 ></textarea>
               </div>
-              <div className="m-[15px]">
+              <div className="m-[15px] msign-dialog-actions">
                 <button
                   className="op-btn op-btn-primary mr-2 px-6"
                   type="button"
@@ -86,7 +91,7 @@ function CustomModal(props) {
                     setReason("");
                   }}
                 >
-                  {t("yes")}
+                  {t("signer.decline-yes")}
                 </button>
                 <button
                   type="button"
@@ -96,7 +101,7 @@ function CustomModal(props) {
                     props.setIsDecline({ isDeclined: false });
                   }}
                 >
-                  {t("close")}
+                  {t("signer.decline-no")}
                 </button>
               </div>
             </>

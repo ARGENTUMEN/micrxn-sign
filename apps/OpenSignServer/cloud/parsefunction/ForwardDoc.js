@@ -1,5 +1,7 @@
 import sendMailWithAttachment from './sendMailWithAttachment.js';
 import { escapeHtml, renderDocumentEmail, resolveBrandContext } from '../../utils/brandContext.js';
+import { isSpanish } from '../../micrxn/locale.js';
+import { copyMail } from '../../micrxn/mailEs.js';
 
 export default async function forwardDoc(request) {
   try {
@@ -51,6 +53,7 @@ export default async function forwardDoc(request) {
               senderEmail: replyTo,
             }),
           };
+          if (isSpanish()) Object.assign(params, copyMail({ brand, doc: _docRes }));
           mailRes = await sendMailWithAttachment(params);
           // console.log('mailRes', mailRes);
         }

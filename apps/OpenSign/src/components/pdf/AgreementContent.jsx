@@ -101,9 +101,9 @@ function AgreementContent(props) {
                 {t("term-cond-p29", { appName: appName })}
               </span>
               {/* Fork change: questions go to whoever sent the document. */}
-              <span className="font-medium"> the sender of this document.</span>
+              <span className="font-medium"> {t("signer.the-sender")}</span>
           <hr className="bg-[#9f9f9f] w-full my-[15px]" />
-          <div className="mt-6 flex justify-start gap-2">
+          <div className="mt-6 flex justify-start gap-2 msign-dialog-actions">
             <button
               onClick={() => handleOnclick()}
               className="op-btn op-btn-primary"

@@ -8,16 +8,23 @@ import {
 import { config } from '../../micrxn/config.js';
 import { isExpired } from '../../micrxn/actors.js';
 import { resolveSignLink } from '../../micrxn/links.js';
+import { isSpanish } from '../../micrxn/locale.js';
+import { codeMail } from '../../micrxn/mailEs.js';
 import { issueOtp } from '../../micrxn/otp.js';
 import { normalizeEmail } from '../../micrxn/util.js';
 
 // Scope used for codes that verify the e-mail of a signed-in account.
 export const ACCOUNT_SCOPE = 'account-email';
 
-async function mailCode(recipient, code) {
+async function mailCode(recipient, code, doc) {
   const brand = resolveBrandContext({});
   const AppName = brand.productName;
   const mailsender = smtpenable ? process.env.SMTP_USER_EMAIL : process.env.MAILGUN_SENDER;
+  if (isSpanish()) {
+    const mail = codeMail({ brand, doc, code, ttlSeconds: config.otpTtlSeconds() });
+    await Parse.Cloud.sendEmail({ sender: brand.senderName + ' <' + mailsender + '>', recipient, ...mail });
+    return;
+  }
   await Parse.Cloud.sendEmail({
     sender: brand.senderName + ' <' + mailsender + '>',
     recipient: recipient,
@@ -43,6 +50,7 @@ async function sendMailOTPv1(request) {
     if (!email) return 'Please Enter valid email';
     let scope = '';
     let ownerExtId;
+    let mailedDoc;
     if (request.params.token || request.params.docId) {
       let docId = typeof request.params.docId === 'string' ? request.params.docId : '';
       if (request.params.token) {
@@ -60,6 +68,7 @@ async function sendMailOTPv1(request) {
       const isSigner = doc?.Signers?.some(s => normalizeEmail(s?.Email) === email);
       if (!doc || !isSigner || doc.IsDeclined === true || isExpired(doc)) return SENT;
       scope = docId;
+      mailedDoc = doc;
       ownerExtId = doc?.ExtUserPtr?.objectId;
     } else if (request.user && normalizeEmail(request.user.get('email')) === email) {
       scope = ACCOUNT_SCOPE;
@@ -69,7 +78,7 @@ async function sendMailOTPv1(request) {
     const issued = await issueOtp(email, scope);
     if (!issued.code) return SENT;
     try {
-      await mailCode(email, issued.code);
+      await mailCode(email, issued.code, mailedDoc);
       if (ownerExtId) updateMailCount(ownerExtId);
     } catch (err) {
       console.log('error in send OTP mail', err?.message);

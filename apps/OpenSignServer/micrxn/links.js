@@ -51,3 +51,16 @@ export async function signLinksForDocument(docId) {
     url: signingUrl(tokenOf(row.get('DocId'), row.get('ContactId'), row.get('Nonce'))),
   }));
 }
+
+// One word for the holder of a valid link when nothing can be signed any more
+// ('REVOKED', 'DECLINED' or 'UNAVAILABLE'); '' while the document is usable.
+export async function closedState(docId) {
+  const query = new Parse.Query('contracts_Document');
+  query.equalTo('objectId', docId);
+  query.notEqualTo('IsArchive', true);
+  query.select('IsDeclined', 'DeclineKind');
+  const doc = await query.first({ useMasterKey: true });
+  if (!doc) return 'UNAVAILABLE';
+  if (doc.get('IsDeclined') !== true) return '';
+  return doc.get('DeclineKind') === 'REVOKED' ? 'REVOKED' : 'DECLINED';
+}

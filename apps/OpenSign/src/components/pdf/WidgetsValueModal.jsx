@@ -167,6 +167,14 @@ function WidgetsValueModal(props) {
   const blocked = [
   ];
   const blockedTab = ["mysignature", "myinitials", "myStamp"];
+  // Fork addition: how many fields this signer has. "Use it in all my fields"
+  // is offered only when there is more than one.
+  const myFieldCount = (
+    xyPosition?.find((x) => x?.Id === uniqueId)?.placeHolder || []
+  ).reduce((n, page) => n + (page.pos?.length || 0), 0);
+  // signer pages may not load anything from other origins, and the background
+  // removal needs a model from a public CDN
+  const isSignerPage = window.location.pathname.startsWith("/load/");
   const showClearbtn =
     (!blocked.includes(type) && !blockedTab.includes(isTab));
   const isSignOrInitials = ["signature", "initials"].includes(
@@ -718,7 +726,7 @@ function WidgetsValueModal(props) {
     setImage();
     handleTab();
   };
-  const autoSignAll = (
+  const autoSignAll = myFieldCount > 1 && (
     <label className="mb-0 cursor-pointer flex items-center text-sm text-base-content">
       <input
         className="mr-2 md:mr-3 op-checkbox op-checkbox-xs md:op-checkbox-sm"
@@ -1203,7 +1211,7 @@ function WidgetsValueModal(props) {
             {(uniqueId || (image && (isImageSelect || isImageOrStamp))) && (
               <div className="flex flex-wrap flex-row sm:justify-center items-center gap-x-3 my-2 text-base-content">
                 {uniqueId && autoSignAll}
-                {image && (isImageSelect || isImageOrStamp) && (
+                {image && !isSignerPage && (isImageSelect || isImageOrStamp) && (
                   <label
                     htmlFor={`removeBgToggleModal-${currWidgetsDetails?.key}`}
                     className="mb-0 cursor-pointer flex items-center text-sm"
@@ -1353,16 +1361,21 @@ function WidgetsValueModal(props) {
               <>
                 <div className="text-base-content rounded-[4px] tabWidth">
                   {/* Render All Tabs  */}
-                  <div className="ml-3 flex justify-start gap-4 text-[11px] md:text-base my-[3px]">
+                  <div
+                    role="tablist"
+                    className="msign-tabs flex justify-start gap-4 text-[11px] md:text-base my-[3px]"
+                  >
                     {Tabs.filter((tab) => tab.show).map((tab) => (
-                      <div key={tab.id}>
-                        <span
-                          className={`${isTab === tab.id && isTabCls} ml-[2px] cursor-pointer`}
-                          onClick={tab.onClick}
-                        >
-                          {tab.label}
-                        </span>
-                      </div>
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isTab === tab.id}
+                        className={`${isTab === tab.id ? isTabCls : ""} ml-[2px] cursor-pointer`}
+                        onClick={tab.onClick}
+                      >
+                        {tab.label}
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -2019,8 +2032,9 @@ function WidgetsValueModal(props) {
     const [first] = parts;
     const lastWord = parts.length > 1 ? `-${parts[parts.length - 1]}` : "";
 
+    // Fork change: the kind of field is named in the page's language
     return currWidgetsDetails?.type === first
-      ? `${first}${lastWord}`
+      ? `${type === "signature" ? t("signature") : first}${lastWord}`
       : widgetName;
   };
   return (
@@ -2045,7 +2059,7 @@ function WidgetsValueModal(props) {
                   }
                 </span>
               </div>
-              <div className="flex gap-3 items-center mt-4">
+              <div className="flex gap-3 items-center mt-4 msign-dialog-actions">
                 <button
                   type="button"
                   className="op-btn op-btn-primary op-btn-sm px-4"
@@ -2088,7 +2102,7 @@ function WidgetsValueModal(props) {
                   )}
                 </div>
               </div>
-              <div className="flex justify-between items-center text-center">
+              <div className="flex flex-wrap justify-between items-center text-center gap-2">
                 {showClearbtn ? (
                   <button
                     type="button"

@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import GenerateCertificate from './pdf/GenerateCertificate.js';
 import { getSecureUrl } from '../../Utils.js';
 import { parseUploadFile } from '../../utils/fileUtils.js';
+import { isSpanish } from '../../micrxn/locale.js';
 import { resolveDeploymentBrand } from '../../utils/brandContext.js';
 dotenv.config({ quiet: true });
 const deploymentBrand = resolveDeploymentBrand();
@@ -75,7 +76,7 @@ export default async function generateCertificatebydocId(req) {
       //  `pdflibAddPlaceholder` is used to add code of only digital sign in certificate
       pdflibAddPlaceholder({
         pdfDoc: certificatePdf,
-        reason: `Digitally signed by ${eSignName}.`,
+        reason: isSpanish() ? `Sellado digitalmente por ${eSignName}.` : `Digitally signed by ${eSignName}.`,
         location: 'n/a',
         name: eSignName,
         contactInfo: eSigncontact,

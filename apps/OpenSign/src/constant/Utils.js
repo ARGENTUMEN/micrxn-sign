@@ -933,7 +933,7 @@ export const signPdfFun = async (
       //get tenant details
       const tenantDetails = await getTenantDetails(objectId);
       if (tenantDetails && tenantDetails === "user does not exist!") {
-        return { status: "error", message: "User does not exist." };
+        return { status: "error", message: i18n.t("user-not-exist") };
       } else {
         if (tenantDetails?.CompletionBody && tenantDetails?.CompletionSubject) {
           isCustomCompletionMail = true;
@@ -965,7 +965,10 @@ export const signPdfFun = async (
           base64Sign = await fetchImageBase64(base64Sign);
         } catch (e) {
           console.log("error", e);
-          return { status: "error", message: "something went wrong." };
+          return {
+            status: "error",
+            message: i18n.t("something-went-wrong-mssg")
+          };
         }
       }
       //change image width and height to 300/120 in png base64
@@ -991,20 +994,35 @@ export const signPdfFun = async (
     }
   } catch (e) {
     console.log("Err in signPdf cloud function ", e.message);
+    // Fork change: the server's reasons are shown in the page's language.
+    // `notice` names a full-page message (components/signer/SignerNotice).
+    const reason = `${e?.message || ""}`;
+    const known = [
+      [/declined or revoked/i, "unavailable"],
+      [/already completed/i, "completed"],
+      [/has expired/i, "expired"],
+      [/already signed/i, "signed"],
+      [/not authenticated|invalid session|not issued for this/i, "session"]
+    ].find(([pattern]) => pattern.test(reason));
+    if (e?.code === 209 || known) {
+      const notice = known ? known[1] : "session";
+      return {
+        status: "error",
+        notice,
+        message: i18n.t(`signer.notice.${notice}.text`)
+      };
+    }
     if (e && e?.message?.includes("is encrypted.")) {
       return {
         status: "error",
-        message: "Currently encrypted pdf files are not supported."
+        message: i18n.t("encrypted-pdf-not-support")
       };
     } else if (e?.message?.includes("password")) {
-      return { status: "error", message: "PFX file password is invalid." };
-    } else if (
-      e?.code === 119 ||
-      e?.message?.toLowerCase?.().includes("strict signing order")
-    ) {
-      return { status: "error", message: e.message };
+      return { status: "error", message: i18n.t("something-went-wrong-mssg") };
+    } else if (/signing order/i.test(reason)) {
+      return { status: "error", message: i18n.t("signer.banner-not-turn") };
     } else {
-      return { status: "error", message: "something went wrong." };
+      return { status: "error", message: i18n.t("something-went-wrong-mssg") };
     }
   }
 };
@@ -3167,10 +3185,10 @@ const downloadCertificate = async (certificate, isZip, asBlob) => {
         const fetchCertificate = await fetch(certificateUrl);
         // Convert the response into a Blob
         const blob = await fetchCertificate.blob();
-        saveAs(blob, `Certificate_signed_by_${appName}.pdf`);
+        saveAs(blob, `${i18n.t("signer.certificate-file")}_${appName.replace(/\s+/g, "_")}.pdf`);
         return;
       }
-      saveAs(certificateUrl, `Certificate_signed_by_${appName}.pdf`);
+      saveAs(certificateUrl, `${i18n.t("signer.certificate-file")}_${appName.replace(/\s+/g, "_")}.pdf`);
     }
   } catch (err) {
     console.error("download certificate err", err);

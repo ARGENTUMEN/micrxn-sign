@@ -8,6 +8,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { readStoredFile } from './files.js';
 import { participantPlaceholders, placeholderSignerId } from './actors.js';
+import { isSpanish } from './locale.js';
 import { sha256Hex } from './util.js';
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -149,7 +150,7 @@ export async function composeDocument({ originalBytes, placeholders, inputs, doc
   for (const page of pages) {
     const box = page.getCropBox();
     if (((page.getRotation().angle % 360) + 360) % 360 !== 0) continue;
-    page.drawText(`Document ID: ${docId}`, {
+    page.drawText(`${isSpanish() ? 'ID del documento' : 'Document ID'}: ${docId}`, {
       x: box.x + 10,
       y: box.y + box.height - 10,
       size: 6,

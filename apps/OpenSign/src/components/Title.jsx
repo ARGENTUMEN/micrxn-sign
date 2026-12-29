@@ -36,16 +36,16 @@ const TITLE_MAP = {
   "/template/:templateId": "New Template",
   "/recipientSignPdf/:docId": "Request Signatures",
   "/recipientSignPdf/:docId/:contactBookId": "Request Signatures",
-  "/load/recipientSignPdf/:docId/:contactBookId": "Request Signatures",
+  "/load/recipientSignPdf/:docId/:contactBookId": "signer.page-title",
 
   // alone
   "/debugpdf": "Debug Pdf",
   "/forgetpassword": "forgot-password",
-  "/success": "success",
+  "/success": "signer.done-title",
   "/addadmin": "add-admin",
   "/upgrade-2.1": "add-admin",
   "/draftDocument": "New Document",
-  "/login/:base64url": "Request Signatures",
+  "/login/:base64url": "signer.page-title",
 
 };
 
