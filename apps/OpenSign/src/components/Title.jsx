@@ -96,7 +96,11 @@ export default function Title() {
       <title>{title}</title>
       <meta name="description" content={metaDescription || title} />
       {logo && <link rel="icon" type="image/png" href={logo} />}
-      <link rel="manifest" href={manifestUrl} />
+      {/* Fork change: the manifest is a blob: address, which the shipped
+          content policy refuses; a signer installs nothing. */}
+      {!/^\/(login|load|success)(\/|$)/.test(pathname) && (
+        <link rel="manifest" href={manifestUrl} />
+      )}
     </>
   );
 }

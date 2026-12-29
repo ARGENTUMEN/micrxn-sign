@@ -81,6 +81,8 @@ const problems = [];
 const seenScreens = [];
 async function screen(page, name, { big = false } = {}) {
   await sleep(350);
+  // dialogs open with a short scale animation
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 3000))]));
   const audit = await page.evaluate(() => {
     const visible = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
     const modal = [...document.querySelectorAll('.op-modal-open')].filter(visible).pop();
@@ -139,15 +141,19 @@ async function draw(page) {
     return 'touch';
   }
   if (PHONE) {
-    // WebKit has no public way to drag a finger: pointer events of type
-    // touch are dispatched to the canvas instead
+    // Playwright cannot drag a finger in WebKit: the touch events a finger
+    // produces are dispatched to the canvas instead
     await canvas.evaluate((el, pts) => {
-      const fire = (target, type, [x, y], down) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, pressure: down ? 0.5 : 0, buttons: down ? 1 : 0, button: type === 'pointermove' ? -1 : 0 }));
-      fire(el, 'pointerdown', pts[0], true);
-      for (const p of pts.slice(1)) fire(el, 'pointermove', p, true);
-      fire(el, 'pointerup', pts[pts.length - 1], false);
+      const fire = (type, [x, y]) => {
+        const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, screenX: x, screenY: y, radiusX: 4, radiusY: 4, rotationAngle: 0, force: 0.5 });
+        const list = type === 'touchend' ? [] : [touch];
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: [touch] }));
+      };
+      fire('touchstart', pts[0]);
+      for (const p of pts.slice(1)) fire('touchmove', p);
+      fire('touchend', pts[pts.length - 1]);
     }, points);
-    return 'pointer(touch)';
+    return 'touch events';
   }
   await page.mouse.move(...points[0]);
   await page.mouse.down();
