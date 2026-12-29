@@ -284,7 +284,7 @@ async function signedJourney() {
   const status = await L.status('es', doc.id);
   id('STATUS', 'el servidor da el documento por terminado, con las dos firmas en orden', status.status === 'COMPLETED' && status.signers.every(s => s.status === 'SIGNED') && status.signers[0].signedAt < status.signers[1].signedAt);
   const mail = await mailTo(a.email, /Ya firmaron todos/);
-  id('MAIL-DONE', 'el aviso de terminado está en español y trae el documento y la constancia', Boolean(mail) && !foreign(`${mail.Subject}\n${mail.Text}`) && mail.Attachments.length === 2 && mail.Attachments.some(x => x.FileName === 'constancia.pdf'), `${mail?.Subject} [${mail?.Attachments.map(x => x.FileName)}]`);
+  id('MAIL-DONE', 'el aviso de terminado está en español y trae el documento y la constancia', Boolean(mail) && !foreign(`${mail.Subject}\n${mail.Text}`) && mail.Attachments.length === 2 && mail.Attachments.every(x => x.Size > 2000) && mail.Attachments.some(x => x.FileName === 'constancia.pdf'), `${mail?.Subject} [${mail?.Attachments.map(x => x.FileName)}]`);
   // the finished document through the link
   await pb.goto(b.signingUrl); await enter(pb, b.email); await sleep(1200);
   id('COMPLETED', 'la liga de un documento terminado lo abre y lo dice', /Ya firmaron todos/.test(await pb.locator('[data-testid="signer-banner"]').innerText()));

@@ -252,6 +252,9 @@ its answers and the webhooks do not change.
 - FIXED: a signer who had just signed saw "user does not exist" and an error
   page, because the page kept using the session the server had just ended. The
   signer now gets a closing page. `signPdf` additionally returns `completed`.
+- FIXED: the completion e-mail attached an empty PDF when the server could not
+  reach its own public address (usual behind an existing proxy). The bytes that
+  were just sealed are attached directly.
 - Signer pages: full-page messages for a cancelled, declined, expired or
   unavailable document, a link that does not work and an ended session; "not
   your turn yet" (reading is possible, signing is not offered; the server

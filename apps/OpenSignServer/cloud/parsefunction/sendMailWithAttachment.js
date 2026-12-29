@@ -56,7 +56,11 @@ async function sendMailProvider(params) {
       const randomNumber = Math.floor(Math.random() * 5000);
       const testPdf = `test_${randomNumber}.pdf`;
       try {
-        let Pdf = fs.createWriteStream(testPdf);
+        // Fork change: when the caller has the bytes they are attached as they
+        // are. Fetching them back through the public address attached an empty
+        // file whenever the container could not reach that address.
+        const given = Buffer.isBuffer(params.pdfBytes) && params.pdfBytes.length > 0 ? params.pdfBytes : null;
+        let Pdf = given ? null : fs.createWriteStream(testPdf);
         const writeToLocalDisk = () => {
           return new Promise((resolve, reject) => {
             const isSecure =
@@ -94,7 +98,7 @@ async function sendMailProvider(params) {
           });
         };
         // `writeToLocalDisk` is used to create pdf file from doc url
-        const ress = await writeToLocalDisk();
+        const ress = given ? 'success' : await writeToLocalDisk();
         if (ress) {
           function readTolocal() {
             return new Promise((resolve, reject) => {
@@ -105,7 +109,7 @@ async function sendMailProvider(params) {
             });
           }
           //  `PdfBuffer` used to create buffer from pdf file
-          let PdfBuffer = await readTolocal();
+          let PdfBuffer = given || (await readTolocal());
           const pdfName = params.pdfName && `${params.pdfName}.pdf`;
           const filename = params.filename;
           const file = {

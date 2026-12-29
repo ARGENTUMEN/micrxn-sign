@@ -201,6 +201,7 @@ async function sendCompletedMail(obj) {
     recipient: recipient,
     subject: subject,
     pdfName: pdfName,
+    pdfBytes: obj.pdfBytes,
     html: body,
     ...(text ? { text, certificateName: 'constancia.pdf' } : {}),
     mailProvider: obj.mailProvider,
@@ -437,7 +438,7 @@ async function signDocument(req, docId) {
     if (_resDoc.IsSendMail !== false) {
       // the completion mail attaches the certificate from the exports folder
       fs.writeFileSync(`./exports/signed_certificate_${docId}.pdf`, certificate.bytes);
-      sendCompletedMail({ isCustomMail, doc, mailProvider, filename: name });
+      sendCompletedMail({ isCustomMail, doc, mailProvider, filename: name, pdfBytes: fileBytes });
     }
   } else {
     sendNotifyMail(_resDoc, signUser, mailProvider, publicUrl);
