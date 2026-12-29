@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Override for a host whose own nginx publishes the site:
+#   docker compose -f docker-compose.yml -f docker-compose.nginx.yml up -d
+# The bundled Caddy is not started. The server's PUBLIC listener and the client
+# are published on the loopback address only; the INTERNAL listener (8080) and
+# the database stay unpublished. nginx reaches the containers through the
+# bridge, so the server sees the bridge's gateway as its peer: it is fixed here
+# so that MICRXN_TRUSTED_PROXIES can name exactly that address.
+services:
+  server:
+    ports:
+      - "127.0.0.1:18081:8081"
+  client:
+    ports:
+      - "127.0.0.1:13000:3000"
+  caddy:
+    profiles: ["bundled-proxy"]
+networks:
+  app-network:
+    ipam:
+      config:
+        - subnet: ${MICRXN_SUBNET:-10.213.78.0/24}
+          gateway: ${MICRXN_GATEWAY:-10.213.78.1}

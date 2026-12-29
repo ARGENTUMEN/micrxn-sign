@@ -733,6 +733,11 @@ function PdfRequestFiles(
         isEmailVerified = currentUser?.emailVerified;
       } catch (err) {
         console.log("err in get email verification ", err);
+        if (isGuestSignFlow && err?.code === 209) {
+          forgetSignerSession();
+          setSignerNotice({ kind: "session" });
+          return;
+        }
         setHandleError(t("something-went-wrong-mssg"));
         setIsUiLoading(false);
       }
