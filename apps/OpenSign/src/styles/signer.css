@@ -44,6 +44,7 @@ html.msign-signer select {
   white-space: normal;
 }
 html.msign-signer .op-btn {
+  box-sizing: border-box;
   padding: 0.5rem 1rem;
   flex-shrink: 1;
 }
@@ -117,7 +118,8 @@ html.msign-signer .msign-card {
 }
 html.msign-signer .msign-card h1 {
   margin: 0 0 0.75rem;
-  font-size: 1.5rem;
+  /* the second value keeps long words whole on a phone with large text */
+  font-size: min(1.5rem, 9.5vw);
   line-height: 1.25;
   font-weight: 700;
 }
@@ -193,9 +195,12 @@ html.msign-signer .msign-sign {
 }
 html.msign-signer .msign-sign > .os-editor-artboard {
   flex: 1 1 auto;
+  align-self: stretch;
+  width: 100% !important;
+  max-width: none !important;
   min-height: 0;
-  margin: 0;
-  padding: 0;
+  margin: 0 !important;
+  padding: 0 !important;
   gap: 0;
   border: 0;
   border-radius: 0;
@@ -273,14 +278,15 @@ html.msign-signer .msign-actions {
   order: 9;
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem;
   background: #ffffff;
   border-top: 1px solid #cbd5e1;
 }
 html.msign-signer .msign-actions .op-btn {
-  flex: 1 1 0;
-  padding: 0.5rem;
+  flex: 1 1 auto;
+  padding: 0.5rem 0.75rem;
 }
 html.msign-signer .msign-actions .op-btn-primary {
   flex-grow: 2;

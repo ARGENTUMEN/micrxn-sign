@@ -82,8 +82,8 @@ export default async function renderConstancia(doc) {
     page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE[0] - MARGIN, y }, thickness: 0.6, color: accent });
     y -= 12;
   };
-  const heading = value => {
-    room(60);
+  const heading = (value, block = 60) => {
+    room(block);
     y -= 6;
     write(value, { size: 15, color: accent, gap: 2 });
     rule();
@@ -151,7 +151,7 @@ export default async function renderConstancia(doc) {
     y -= 8;
   }
 
-  heading('Qué acredita y qué no');
+  heading('Qué acredita y qué no', 165); // kept on one page
   write('Acredita lo que este servicio registró: qué archivo se mandó, con qué correo entró cada persona, cuándo lo abrió, cuándo firmó, desde qué dirección IP y qué trazo puso.');
   write('No acredita la identidad de una persona más allá de que tuvo acceso a ese correo, y no opina sobre los efectos legales del documento.');
   write('Este archivo y el documento firmado llevan un sello digital de quien opera el servicio, que permite detectar cambios posteriores.');

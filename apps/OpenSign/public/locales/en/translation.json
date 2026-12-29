@@ -1743,7 +1743,7 @@
     "code-label": "6-digit code",
     "code-format": "The code has 6 digits.",
     "code-wrong": "That code is not correct or has expired. Check the latest e-mail or ask for a new code.",
-    "code-locked": "Too many failed attempts. For your security, access is locked for a while (usually 15 minutes) and no codes are sent meanwhile. Then ask for a new code.",
+    "code-locked": "Several attempts have failed. For your security, after a number of errors access is locked for a while (usually 15 minutes) and no codes are sent. If a new code does not arrive or does not work, wait and try again.",
     "code-resent": "If access is not locked, a new code is on its way. The previous one no longer works.",
     "code-missing": "Nothing in your inbox? Look in spam and wait a minute before asking for another code.",
     "too-many": "Too many requests. Wait a minute and try again.",

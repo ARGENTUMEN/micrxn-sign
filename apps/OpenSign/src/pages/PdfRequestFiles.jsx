@@ -758,6 +758,18 @@ function PdfRequestFiles(
             //`contractDocument` function used to get updated SignedUrl
             // to resolve issue of widgets get remove automatically when more than 1 signers try to sign doc at a time
             const documentData = await contractDocument(docId);
+            // Fork change: cancelled, declined or expired while the signer was
+            // reading: the server has already ended the session
+            if (
+              isGuestSignFlow &&
+              (documentData?.result?.error || documentData?.[0]?.closed)
+            ) {
+              forgetSignerSession();
+              setSignerNotice({
+                kind: documentData?.[0]?.closed ? "unavailable" : "session"
+              });
+              return;
+            }
             if (documentData && documentData.length > 0) {
               const url = documentData[0]?.SignedUrl || documentData[0]?.URL;
               const isDeclined = documentData?.[0]?.IsDeclined || false;

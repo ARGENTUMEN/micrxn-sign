@@ -1743,7 +1743,7 @@
     "code-label": "Código de 6 números",
     "code-format": "El código lleva 6 números.",
     "code-wrong": "Ese código no es correcto o ya venció. Revisa el correo más reciente o pide otro código.",
-    "code-locked": "Van varios intentos fallidos. Por seguridad, el acceso se bloquea un rato (normalmente 15 minutos) y mientras tanto no se mandan códigos. Después pide uno nuevo.",
+    "code-locked": "Van varios intentos fallidos. Por seguridad, tras varios errores el acceso se bloquea un rato (normalmente 15 minutos) y no se mandan códigos. Si un código nuevo no llega o no entra, espera y vuelve a intentar.",
     "code-resent": "Si el acceso no está bloqueado, ya va en camino un código nuevo. El anterior ya no sirve.",
     "code-missing": "¿No te llega? Busca en correo no deseado (spam) y espera un minuto antes de pedir otro.",
     "too-many": "Son demasiados intentos seguidos. Espera un minuto y vuelve a intentar.",

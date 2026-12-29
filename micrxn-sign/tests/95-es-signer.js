@@ -90,7 +90,7 @@ async function screen(page, name, { big = false } = {}) {
       .map(el => ({ t: (el.innerText || el.getAttribute('aria-label') || el.id || el.tagName).slice(0, 30), r: el.getBoundingClientRect() }))
       .filter(x => x.r.width < 43.5 || x.r.height < 43.5).map(x => `${x.t} ${Math.round(x.r.width)}x${Math.round(x.r.height)}`);
     const cut = [...root.querySelectorAll('button, a.op-btn, h1, h2, h3, p, label, li')].filter(visible)
-      .filter(el => { const r = el.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || (el.matches('button, a.op-btn') && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 3)); })
+      .filter(el => { const r = el.getBoundingClientRect(); const box = el.closest('.msign-card, .op-modal-box')?.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || (box && (r.right > box.right + 1 || r.left < box.left - 1)) || (el.matches('button, a.op-btn') && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 3)); })
       .filter(el => !el.closest('[data-tut="pdfArea"]')).map(el => (el.innerText || el.getAttribute('aria-label') || '').slice(0, 40));
     const attrs = [...document.querySelectorAll('[aria-label],[placeholder],[alt],[title]')].filter(visible).map(el => ['aria-label', 'placeholder', 'alt', 'title'].map(a => el.getAttribute(a) || '').join(' ')).join('\n');
     const clone = document.body.cloneNode(true); clone.querySelectorAll('.react-pdf__Page, script, style, select').forEach(x => x.remove());
@@ -155,9 +155,9 @@ const askCode = async (page, email) => {
   return { mail, code: (mail?.HTML.match(/font-size:45px[^>]*>\s*(\d{6})\s*</) || [])[1] };
 };
 const enterCode = async (page, code) => { await page.locator('#signer-code').fill(code); await tap(page.getByRole('button', { name: 'Entrar' })); };
-const enter = async (page, email) => { const { code } = await askCode(page, email); await enterCode(page, code); await page.waitForURL(/\/load\/recipientSignPdf\//); await page.locator('.msign-toolbar').waitFor(); await page.locator('.react-pdf__Page canvas').first().waitFor(); };
+const enter = async (page, email) => { const { code } = await askCode(page, email); await enterCode(page, code); await page.waitForURL(/\/load\/recipientSignPdf\//); await page.locator('.msign-toolbar').waitFor(); await page.locator('[data-tut="pdfArea"] .react-pdf__Page canvas').first().waitFor(); };
 const accept = page => tap(page.getByRole('button', { name: 'Aceptar y leer el documento' }));
-const notice = (page, kind) => page.locator(`[data-testid="signer-notice-${kind}"]`).waitFor().then(() => true, () => false);
+const notice = (page, ...kinds) => page.locator(kinds.map(k => `[data-testid="signer-notice-${k}"]`).join(', ')).waitFor().then(() => true, () => false);
 
 async function signedJourney() {
   const doc = await newDoc('de Lucía y Óscar');
@@ -165,8 +165,6 @@ async function signedJourney() {
   const invite = await mailTo(a.email, /te mandó un documento para firmar/);
   id('MAIL-INVITE', 'la invitación está en español, nombra el documento y a quien lo manda, y trae la liga', Boolean(invite) && !foreign(`${invite.Subject}\n${invite.Text}\n${invite.HTML.replace(/<[^>]+>/g, ' ')}`) && invite.HTML.includes(doc.title) && invite.HTML.includes(a.signingUrl) && invite.Text.includes(a.signingUrl), invite?.Subject);
   id('MAIL-LEGAL', 'la invitación no promete efectos legales y conserva la liga al código fuente', !/v[aá]lid|legal|vinculante|oficial/i.test(invite?.Text || 'legal') && /\/micrxn-sign(\/tree\/[0-9a-f]{40})?/.test(invite?.HTML || ''));
-  const early = await mailTo(b.email, /te mandó/).catch(() => null) && false;
-  void early;
   const page = await open((invite.HTML.match(/href='([^']*\/login\/msl_[^']+)'/) || [])[1]);
   await page.getByRole('button', { name: 'Mandarme el código' }).waitFor();
   await screen(page, '01-abrir-liga'); await screenBig(page, '01-abrir-liga');
@@ -194,7 +192,7 @@ async function signedJourney() {
   id('TERMS', 'el aviso completo está en español y no afirma efectos legales', !foreign(terms) && !/jur[ií]dicamente vinculante|legalmente vinculante|E-SIGN|eIDAS/i.test(terms));
   await tap(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).last());
   await accept(page);
-  await page.locator('.react-pdf__Page canvas').first().waitFor(); await sleep(1500);
+  await page.locator('[data-tut="pdfArea"] .react-pdf__Page canvas').first().waitFor(); await sleep(1500);
   await screen(page, '04-leer-documento'); await screenBig(page, '04-leer-documento');
   const pages = await page.locator('.msign-pages').innerText();
   for (let i = 0; i < 3; i++) { await tap(page.getByRole('button', { name: 'Página siguiente' })); await sleep(700); }
@@ -215,7 +213,7 @@ async function signedJourney() {
   await page.reload();
   await accept(page);
   id('RELOAD-DOC', 'al recargar a la mitad se vuelve al documento sin pedir otro código', true);
-  await page.locator('.react-pdf__Page canvas').first().waitFor(); await sleep(800);
+  await page.locator('[data-tut="pdfArea"] .react-pdf__Page canvas').first().waitFor(); await sleep(800);
   await tap(page.getByRole('button', { name: 'Firmar', exact: true }));
   await page.locator('canvas.signatureCanvas').waitFor(); await screen(page, '06-dibujar-vacio');
   const how = await draw(page); await sleep(300);
@@ -316,7 +314,7 @@ async function otherEnds() {
   await tap(page.getByRole('button', { name: 'Firmar', exact: true })); await draw(page); await sleep(300);
   await tap(page.getByRole('button', { name: 'Listo' })); await sleep(600);
   await tap(page.getByRole('dialog').getByRole('button', { name: 'Terminar' }));
-  id('REVOKED-DURING', 'si se cancela mientras firma, lo ve en español y no se firma', await notice(page, 'session') || await notice(page, 'unavailable'));
+  id('REVOKED-DURING', 'si se cancela mientras firma, lo ve en español y no se firma', await notice(page, 'session', 'unavailable'));
   await screen(page, '23-acceso-terminado');
   if (await page.getByRole('button', { name: 'Volver a abrir mi documento' }).count()) await tap(page.getByRole('button', { name: 'Volver a abrir mi documento' })); else await page.goto(r.signers[0].signingUrl);
   id('REVOKED-LINK', 'la liga de un documento cancelado lo dice', await notice(page, 'revoked'));
@@ -329,7 +327,7 @@ async function otherEnds() {
   await enter(page, e.signers[0].email);
   await sleep(Math.max(0, until - Date.now()));
   await page.reload();
-  id('EXPIRED-DURING', 'si vence el plazo durante la visita, lo ve en español', await notice(page, 'expired') || await notice(page, 'session'));
+  id('EXPIRED-DURING', 'si vence el plazo durante la visita, lo ve en español', await notice(page, 'expired', 'session'));
   await screen(page, '25-plazo-vencido');
   await page.goto(e.signers[0].signingUrl);
   id('EXPIRED-LINK', 'una liga vencida o inventada lo dice en español', await notice(page, 'bad-link'));
@@ -360,7 +358,7 @@ async function codeProblems() {
   await tap(page.getByRole('button', { name: 'Mandar otro código' }));
   const third = await mailTo(s.email, /Tu código para firmar/, fresh);
   const code3 = (third?.HTML.match(/font-size:45px[^>]*>\s*(\d{6})\s*</) || [])[1];
-  for (let i = 0; i < 5 && !/bloquea un rato/.test(await page.locator('#code-error').innerText().catch(() => '')); i++) {
+  for (let i = 0; i < 5; i++) {
     const wrong = String((Number(code3) + i + 1) % 1000000).padStart(6, '0');
     await Promise.all([page.waitForResponse(x => x.url().includes('AuthLoginAsMail')), enterCode(page, wrong)]);
     await sleep(300);

@@ -1749,6 +1749,8 @@ function WidgetsValueModal(props) {
         setIsLastWidget(true);
       }
     }, []);
+    // Fork change: one field needs no counting
+    if (isSignerPage && totalWidget <= 1) return null;
     return (
       <span className="text-center text-[12px] text-base-content">
         {t("required-mssg", { leftRequiredWidget, totalWidget })}
@@ -2034,7 +2036,7 @@ function WidgetsValueModal(props) {
 
     // Fork change: the kind of field is named in the page's language
     return currWidgetsDetails?.type === first
-      ? `${type === "signature" ? t("signature") : first}${lastWord}`
+      ? `${type === "signature" ? t("signature") : first}${isSignerPage && myFieldCount === 1 ? "" : lastWord}`
       : widgetName;
   };
   return (
