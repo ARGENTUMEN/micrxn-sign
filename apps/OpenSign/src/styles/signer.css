@@ -357,6 +357,17 @@ html.msign-signer .tabWidth,
 html.msign-signer .signatureCanvas {
   max-width: 100%;
 }
+html.msign-signer .tabWidth.flex {
+  flex-wrap: wrap;
+  padding: 0.25rem;
+}
+html.msign-signer .tabWidth.flex > input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+html.msign-signer .os-recipient-rail span {
+  font-size: 0.8125rem;
+}
 html.msign-signer .msign-tabs {
   display: flex;
   flex-wrap: wrap;

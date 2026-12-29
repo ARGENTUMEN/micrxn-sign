@@ -143,7 +143,7 @@ async function draw(page) {
   if (PHONE) {
     // Playwright cannot drag a finger in WebKit: the touch events a finger
     // produces are dispatched to the canvas instead
-    await canvas.evaluate((el, pts) => {
+    await canvas.evaluate(async (el, pts) => {
       const fire = (type, [x, y]) => {
         // the Touch constructor is not available in this build of WebKit
         const touch = { identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, force: 0.5 };
@@ -151,7 +151,8 @@ async function draw(page) {
         el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: list, targetTouches: list, changedTouches: [touch] }));
       };
       fire('touchstart', pts[0]);
-      for (const p of pts.slice(1)) fire('touchmove', p);
+      // the signature library samples the finger every 16 ms
+      for (const p of pts.slice(1)) { await new Promise(r => setTimeout(r, 20)); fire('touchmove', p); }
       fire('touchend', pts[pts.length - 1]);
     }, points);
     return 'touch events';
@@ -232,12 +233,12 @@ async function signedJourney() {
   await page.locator('canvas.signatureCanvas').waitFor(); await screen(page, '06-dibujar-vacio');
   const how = await draw(page); await sleep(300);
   // the address bar of a phone hides: the drawing must survive the resize
-  const ink = () => page.locator('canvas.signatureCanvas').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  const ink = () => page.locator('canvas.signatureCanvas').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; let lo = c.width; let hi = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) { n++; const x = ((i - 3) / 4) % c.width; if (x < lo) lo = x; if (x > hi) hi = x; } return { n, wide: Math.max(0, hi - lo) / c.width }; });
   const before = await ink();
   await page.setViewportSize({ width: WIDTH, height: HEIGHT - 60 }); await sleep(400);
   const after = await ink();
   await page.setViewportSize({ width: WIDTH, height: HEIGHT }); await sleep(300);
-  id('DRAW', `la firma se dibuja (${how}) y no se pierde si cambia el alto de la pantalla`, before > 200 && after === before, `pixeles ${before} -> ${after}`);
+  id('DRAW', `la firma se dibuja (${how}) y no se pierde si cambia el alto de la pantalla`, before.n > 200 && before.wide > 0.5 && after.n === before.n, `pixeles ${before.n} -> ${after.n}, ancho ${Math.round(before.wide * 100)} %`);
   await screen(page, '07-firma-dibujada'); await screenBig(page, '07-firma-dibujada');
   await tap(page.getByRole('button', { name: 'Listo' })); await sleep(700);
   await screen(page, '08-confirmar');
