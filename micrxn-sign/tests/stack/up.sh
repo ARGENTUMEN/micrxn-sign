@@ -12,6 +12,11 @@
 #   FK_CPUS          CPU limit of each container (default 1)
 #   FK_WEBHOOK_URL   where the server posts webhooks (default: the helper's
 #                    listener); set it to wire a real consumer in
+#   FK_LANGUAGE, FK_TIMEZONE  language and time zone of the signer texts
+#                    (default: unset, the English behaviour); 95-es-signer.js
+#                    needs FK_LANGUAGE=es
+#   FK_OTP_TTL_SECONDS, FK_FILE_TOKEN_TTL_SECONDS   default 20
+#   FK_RATE_LIMIT    per-address budget of the public listener (default 30)
 set -eu
 SERVER_IMAGE="$1"; CLIENT_IMAGE="$2"
 ENV_FILE="${FK_ENV_FILE:?}"; EVIDENCE="${FK_EVIDENCE_DIR:?}"; AUX_BIN="${FK_AUX_BIN:?}"; PW_MODULES="${FK_PW_MODULES:?}"
@@ -33,7 +38,7 @@ case "$V1" in *'"commit":null'*'"unidentifiedBuild":true'*) case "$V2" in *"refu
 docker network inspect "$P-net" >/dev/null 2>&1 || docker network create --internal "$P-net" >/dev/null
 docker run -d --name "$P-pw" --network "$P-net" --memory 3g --cpus "$CPUS" --env-file "$ENV_FILE" \
   -e NODE_PATH=/pwmods -e FK_BASE="$BASE" -e HOOK_FAIL_FIRST_TYPES=document.sent -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" \
-  -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_PENDING_SECONDS=40 -e FK_OTP_TTL_SECONDS=20 -e FK_FILE_TOKEN_TTL_SECONDS=20 -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
+  -e HOST_URL="http://$P-pw:3001" -e MICRXN_SERVER_UPSTREAM="$P-server:8081" -e MICRXN_CLIENT_UPSTREAM="$P-client:3000" -e FK_PENDING_SECONDS=40 -e FK_OTP_TTL_SECONDS="${FK_OTP_TTL_SECONDS:-20}" -e FK_FILE_TOKEN_TTL_SECONDS="${FK_FILE_TOKEN_TTL_SECONDS:-20}" -e FK_INTERNAL="http://$P-server:8080" -e FK_PUBLIC_DIRECT="http://$P-server:8081" \
   -v "$TESTS":/tests:ro -v "$REPO/Caddyfile":/shipped/Caddyfile:ro -v "$REPO/micrxn-sign/tools":/tools:ro -v "$PW_MODULES":/pwmods:ro -v "$AUX_BIN":/aux/bin:ro \
   -v "$P-mongo-data":/data/db -v "$EVIDENCE":/evidence \
   "$PW_IMAGE" sh /tests/stack/aux-entry.sh >/dev/null
@@ -44,9 +49,9 @@ docker run -d --name "$P-server" --network "$P-net" --memory 1g --cpus "$CPUS" -
   -e SMTP_ENABLE=true -e SMTP_HOST="$P-pw" -e SMTP_PORT=1025 -e SMTP_USER_EMAIL=mailer@example.test \
   -e PUBLIC_URL="$BASE" -e SERVER_URL="$BASE/api/app" -e MICRXN_PUBLIC_APP_URL="$BASE" \
   -e MONGO_ROOT_PASSWORD= -e TEST_ADMIN_PASSWORD= \
-  -e MICRXN_TEST_FAULTS=true -e MICRXN_IDEMPOTENCY_PENDING_SECONDS=40 -e MICRXN_RESEND_MIN_SECONDS=10 -e MICRXN_OTP_TTL_SECONDS=20 -e MICRXN_FILE_TOKEN_TTL_SECONDS=20 -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
+  -e MICRXN_TEST_FAULTS=true -e MICRXN_IDEMPOTENCY_PENDING_SECONDS=40 -e MICRXN_RESEND_MIN_SECONDS=10 -e MICRXN_OTP_TTL_SECONDS="${FK_OTP_TTL_SECONDS:-20}" -e MICRXN_FILE_TOKEN_TTL_SECONDS="${FK_FILE_TOKEN_TTL_SECONDS:-20}" -e MICRXN_PUBLIC_RATE_LIMIT="${FK_RATE_LIMIT:-30}" -e MICRXN_LANGUAGE="${FK_LANGUAGE:-}" -e MICRXN_TIMEZONE="${FK_TIMEZONE:-}" -e MICRXN_WEBHOOK_BACKOFF_SECONDS=2,2,2,2,2,2,2,2,2 \
   -e MICRXN_WEBHOOK_URL="${FK_WEBHOOK_URL:-http://$P-pw:9000/hook}" -e MICRXN_SOURCE_CODE_URL="$SOURCE_URL" \
   -v "$P-files":/usr/src/app/files "$SERVER_IMAGE" >/dev/null
 docker run -d --name "$P-client" --network "$P-net" --memory 512m --cpus "$CPUS" \
-  -e REACT_APP_APPID=opensign -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" -e NODE_ENV=production "$CLIENT_IMAGE" >/dev/null
+  -e REACT_APP_APPID=opensign -e REACT_APP_SOURCE_CODE_URL="$SOURCE_URL" -e REACT_APP_DEFAULT_LANGUAGE="${FK_LANGUAGE:-}" -e NODE_ENV=production "$CLIENT_IMAGE" >/dev/null
 echo "started at $(date -u +%FT%TZ)"

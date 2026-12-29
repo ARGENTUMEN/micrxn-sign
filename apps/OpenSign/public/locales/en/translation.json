@@ -1728,5 +1728,93 @@
     "active-plan-message": "Your {{plan}} plan is active. Use Billing to manage it.",
     "billing-action-message": "Your existing plan requires billing action before another plan can be selected.",
     "trial-unavailable-message": "This account is not eligible for another free trial. Use Billing to manage or complete payment."
+  },
+  "signer": {
+    "language": "Language",
+    "page-title": "Request Signatures",
+    "done-title": "Success",
+    "source-code": "Source code",
+    "based-on": "Based on OpenSign (AGPL-3.0)",
+    "welcome": "Read and sign your document",
+    "welcome-text": "To confirm it is you, we will send a 6-digit code to this e-mail address:",
+    "have-code": "I already have a code",
+    "code-title": "Enter your code",
+    "code-help": "We sent a 6-digit code to {{email}}. Type it here. Only the latest one works.",
+    "code-label": "6-digit code",
+    "code-format": "The code has 6 digits.",
+    "code-wrong": "That code is not correct or has expired. Check the latest e-mail or ask for a new code.",
+    "code-locked": "Too many failed attempts. For your security, access is locked for a while (usually 15 minutes) and no codes are sent meanwhile. Then ask for a new code.",
+    "code-resent": "If access is not locked, a new code is on its way. The previous one no longer works.",
+    "code-missing": "Nothing in your inbox? Look in spam and wait a minute before asking for another code.",
+    "too-many": "Too many requests. Wait a minute and try again.",
+    "back-to-link": "Open my document again",
+    "retry": "Try again",
+    "previous-page": "Previous page",
+    "next-page": "Next page",
+    "page-of": "{{page}} of {{total}}",
+    "sign": "Sign",
+    "banner-completed": "Everyone has signed this document. You have nothing left to do.",
+    "banner-signed": "You already signed this document. Other people still have to sign.",
+    "banner-not-turn": "It is not your turn yet: someone else has to sign first. You can read the document now; come back later with the same link to sign it.",
+    "expired-on": "The deadline was {{date}}.",
+    "document-not-loaded": "The document could not be loaded.",
+    "document": "Document",
+    "the-sender": "the sender of this document.",
+    "field-mine": "Sign here",
+    "field-other": "Another person signs here",
+    "pen-blue": "Blue ink",
+    "pen-red": "Red ink",
+    "pen-black": "Black ink",
+    "decline-reason": "Reason (optional)",
+    "decline-yes": "Yes",
+    "decline-no": "Close",
+    "certificate-file": "Certificate_signed_by",
+    "download-copy": "Download a copy",
+    "can-close": "You can close this page.",
+    "done-mail-now": "You will also receive it by e-mail, with the completion certificate.",
+    "done-mail-later": "When everyone has signed, you will receive the finished document by e-mail.",
+    "done-no-mail": "While the link is valid you can open it again to see the document.",
+    "notice": {
+      "signed": {
+        "title": "Done: you signed",
+        "text": "Your signature was recorded. Other people still have to sign."
+      },
+      "completed": {
+        "title": "Done: everyone has signed",
+        "text": "The document is finished. You have nothing left to do."
+      },
+      "declined-by-you": {
+        "title": "You declined the document",
+        "text": "It was not signed and nobody can sign it any more. The sender can see your reason."
+      },
+      "declined": {
+        "title": "This document was declined",
+        "text": "One of the people who had to sign declined it, so it can no longer be signed. If you have questions, ask the person who sent it."
+      },
+      "revoked": {
+        "title": "This document was cancelled",
+        "text": "The person who sent it cancelled it and it can no longer be signed. If you have questions, ask them."
+      },
+      "unavailable": {
+        "title": "This document is no longer available",
+        "text": "It was cancelled, declined or removed and can no longer be signed. If you have questions, ask the person who sent it."
+      },
+      "expired": {
+        "title": "The deadline has passed",
+        "text": "This document can no longer be signed. Ask the person who sent it for a new one."
+      },
+      "bad-link": {
+        "title": "This link does not work",
+        "text": "The deadline may have passed, or the link may be incomplete. Open it again from the e-mail; if it still fails, ask the sender for a new one."
+      },
+      "session": {
+        "title": "Your access has ended",
+        "text": "For your security it only lasts a while and closes when you finish. To come back, open your link again and ask for a new code."
+      },
+      "error": {
+        "title": "Something went wrong",
+        "text": "The page could not be loaded. Check your connection and try again."
+      }
+    }
   }
 }
