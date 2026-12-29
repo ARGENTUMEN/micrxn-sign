@@ -18,6 +18,7 @@ html.msign-signer .msign-app > * {
 /* the licence line closes the page instead of floating over it */
 html.msign-signer .msign-app > [data-testid="source-code-link"] {
   position: static;
+  z-index: auto;
   order: 2;
   margin-top: auto;
   padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
@@ -189,9 +190,9 @@ html.msign-signer .msign-badge-warn {
 html.msign-signer .msign-sign {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 3.5rem);
-  height: calc(100dvh - 3.5rem);
-  min-height: 24rem;
+  /* never shorter than its own controls plus a readable piece of document */
+  height: max(22rem, calc(100vh - 3.5rem));
+  height: max(22rem, calc(100dvh - 3.5rem));
 }
 html.msign-signer .msign-sign > .os-editor-artboard {
   flex: 1 1 auto;
@@ -227,7 +228,7 @@ html.msign-signer .msign-sign [data-tut="pdfArea"] {
   height: auto;
 }
 html.msign-signer .msign-sign .os-pdf-load-route {
-  overscroll-behavior: contain;
+  background: #cbd5e1;
 }
 html.msign-signer .msign-banner {
   flex: 0 0 auto;
@@ -266,9 +267,11 @@ html.msign-signer .msign-toolbar .op-btn:disabled {
   opacity: 0.45;
 }
 html.msign-signer .msign-toolbar .msign-square {
-  width: max(44px, 2.75rem);
+  /* signs, not text: they stay at 44 px so large text leaves room to read */
+  width: 44px;
+  min-height: 44px;
   padding: 0;
-  font-size: 1.25rem;
+  font-size: 20px;
 }
 html.msign-signer .msign-pages {
   font-size: 0.9375rem;
@@ -287,6 +290,7 @@ html.msign-signer .msign-actions {
 html.msign-signer .msign-actions .op-btn {
   flex: 1 1 auto;
   padding: 0.5rem 0.75rem;
+  font-size: min(1rem, 6.2vw);
 }
 html.msign-signer .msign-actions .op-btn-primary {
   flex-grow: 2;
@@ -295,6 +299,9 @@ html.msign-signer .msign-decline {
   border: 1px solid #b91c1c;
   background: #ffffff;
   color: #991b1b;
+}
+html.msign-signer .os-recipient-rail sup {
+  display: none;
 }
 html.msign-signer .os-recipient-rail,
 html.msign-signer .os-page-rail {

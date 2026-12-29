@@ -92,9 +92,15 @@ async function screen(page, name, { big = false } = {}) {
     const cut = [...root.querySelectorAll('button, a.op-btn, h1, h2, h3, p, label, li')].filter(visible)
       .filter(el => { const r = el.getBoundingClientRect(); const box = el.closest('.msign-card, .op-modal-box')?.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || (box && (r.right > box.right + 1 || r.left < box.left - 1)) || (el.matches('button, a.op-btn') && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 3)); })
       .filter(el => !el.closest('[data-tut="pdfArea"]')).map(el => (el.innerText || el.getAttribute('aria-label') || '').slice(0, 40));
+    // nothing lies on top of a control that is on the screen
+    const covered = [...root.querySelectorAll('button, a.op-btn, input, select')].filter(visible).filter(el => {
+      if (el.closest('[data-tut="pdfArea"]')) return false;
+      const r = el.getBoundingClientRect(); const x = r.left + r.width / 2;
+      return [r.top + 6, r.top + r.height / 2, r.bottom - 6].some(y => { if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false; const top = document.elementFromPoint(x, y); return top && !el.contains(top) && !top.contains(el) && !el.closest('label')?.contains(top); });
+    }).map(el => (el.innerText || el.getAttribute('aria-label') || el.id).slice(0, 30));
     const attrs = [...document.querySelectorAll('[aria-label],[placeholder],[alt],[title]')].filter(visible).map(el => ['aria-label', 'placeholder', 'alt', 'title'].map(a => el.getAttribute(a) || '').join(' ')).join('\n');
     const clone = document.body.cloneNode(true); clone.querySelectorAll('.react-pdf__Page, script, style, select').forEach(x => x.remove());
-    return { small, cut, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, lang: document.documentElement.lang, text: `${document.title}\n${document.body.innerText}\n${attrs}`, chrome: clone.textContent };
+    return { small, cut, covered, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, lang: document.documentElement.lang, text: `${document.title}\n${document.body.innerText}\n${attrs}`, chrome: clone.textContent };
   });
   // the text layer of the PDF is the document, not the page
   const words = foreign(`${audit.chrome}\n${audit.text.split('\n')[0]}`);
@@ -104,6 +110,7 @@ async function screen(page, name, { big = false } = {}) {
   if (audit.lang !== 'es-MX') problems.push(`${where}: lang=${audit.lang}`);
   if (audit.small.length) problems.push(`${where}: <44px ${audit.small.slice(0, 5).join(' | ')}`);
   if (audit.cut.length) problems.push(`${where}: cortado ${audit.cut.slice(0, 5).join(' | ')}`);
+  if (audit.covered.length) problems.push(`${where}: tapado ${audit.covered.slice(0, 5).join(' | ')}`);
   if (audit.overflow > 1) problems.push(`${where}: se desborda ${audit.overflow}px`);
   await page.screenshot({ path: `${SHOTS}/${name}${big ? '-200' : ''}.jpg`, type: 'jpeg', quality: 62 });
   return audit.chrome;
